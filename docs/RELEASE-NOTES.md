@@ -1,3 +1,13 @@
+# RECURSE 2.4.3 — public source preview
+
+December 18, 2026
+
+- Persistent generates and investigates at least two follow-up questions on each pass and pursues unexpected discoveries. It checks each material finding with a thought experiment and actual evidence when available, tracks coverage internally and tries to disprove the strongest claims and weakest-covered requirements at closing. The blocker assignment also encourages follow-up investigation.
+- Existing continue and closing calls, run logging, and database schema are unchanged. No new question or answer payload is required.
+- All 103 automated tests, TypeScript and production build passed. Fresh-account setup and actual model adherence remain unverified.
+
+---
+
 # RECURSE 2.4.2 — public source preview
 
 December 18, 2026

@@ -8,7 +8,7 @@ You create your own private dashboard and plugin with ChatGPT Sites. Your review
 
 ## Install RECURSE
 
-> **2.4.2 public source preview** · Use a private ChatGPT Site. Fresh-account testing is still pending. See the [release checklist](docs/RELEASE-CHECKLIST.md).
+> **2.4.3 public source preview** · Use a private ChatGPT Site. Fresh-account testing is still pending. See the [release checklist](docs/RELEASE-CHECKLIST.md).
 
 1. Open a ChatGPT chat with access to **Sites** (an Extra High model is recommended for installation).
 2. Copy this prompt into the chat and send it.
@@ -67,7 +67,7 @@ Research, debugging, planning, review and general tasks have their own assignmen
 
 ## Persistent mode
 
-Select RECURSE and type `per` before the task. Persistent repeats a work and verification loop, with no preset pass count. Each pending check asks the model to continue with `submit_review` if the goal is unfinished, or request `final_review` once the entire goal is complete. The closing assignment can reopen work if it uncovers a gap. A reported blocker or pause returns a troubleshooting assignment on the same pass rather than ending the run.
+Select RECURSE and type `per` before the task. Persistent repeats a work and verification loop, with no preset pass count. Each pending check asks the model to continue with `submit_review` if the goal is unfinished, or request `final_review` once the entire goal is complete. Every Persistent pass, including closing, investigates its 3–10 questions plus at least two follow-up questions based on findings, follows unexpected discoveries and tests predictions against evidence. The model maintains an internal coverage checklist and challenges its least-tested requirements. The closing assignment can reopen work if it uncovers a gap. A reported blocker or pause returns a troubleshooting assignment on the same pass rather than ending the run.
 
 The model must still follow the instructions and call the tool. Host limits, interruptions and user cancellation can end the conversation. The tracker shows check-ins, not proof of actual work completion.
 
@@ -110,6 +110,6 @@ Review calls store depth, workflow, identifiers, timestamps and diagnostics. Pro
 
 ## Public preview
 
-Version **2.4.2** is a public source preview under the [MIT license](LICENSE) with upstream notices retained. Existing installations can [update their own Site](docs/SETUP.md#update-or-uninstall) without changing the database schema. Fresh-account setup across clients still needs validation. Keep the Site private and the local development server on loopback.
+Version **2.4.3** is a public source preview under the [MIT license](LICENSE) with upstream notices retained. Existing installations can [update their own Site](docs/SETUP.md#update-or-uninstall) without changing the database schema. Fresh-account setup across clients still needs validation. Keep the Site private and the local development server on loopback.
 
 [Setup and troubleshooting](docs/SETUP.md) · [Development](docs/DEVELOPMENT.md) · [Release notes](docs/RELEASE-NOTES.md) · [Release checklist](docs/RELEASE-CHECKLIST.md)

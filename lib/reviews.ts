@@ -11,7 +11,7 @@ type Run = {
   id:string; owner:string; profile:string; kind:string; step:number; state:string; token:string;
   prev:string; fingerprint:string; signal:string; started:number; updated:number; checkpoints:string;
 }
-const guidance='Only when @RECURSE is selected here. Honor explicit depth. Ultra and Persistent are opt-in. Leading per/pers/persistent/persistence selects Persistent. Generate questions each pass ('+rangeGuide+', Persistent like PRO). Investigate all. Do pass 1 before start_review. After pending work call submit_review, or final_review when Persistent is complete. Follow the returned closing check. Resume uncertain runs in the original chat.'
+const guidance='Only when @RECURSE selected. Honor depth; Ultra/Persistent opt-in. per/pers/persistent/persistence = Persistent. Pass 1 before start_review. Generate questions each pass ('+rangeGuide+', Persistent like PRO). Investigate all. Persistent: generate at least 2 follow-up questions, research and investigate them, and pursue unexpected discoveries. After pending call submit_review or final_review when Persistent complete. Follow closing check. Resume in original chat.'
 const version='2026-07-28'
 const ttl=24*60*60*1000
 const id=()=>crypto.randomUUID().replaceAll('-','')
@@ -27,7 +27,7 @@ const modes=[...levels,...levels.map(level=>'auto_'+level),'ultra',...persistent
 const obstacleActions=['blocked','pause','paused']
 export const tools=[
   {name:'start_review',title:'Start RECURSE',
-    description:'Use once when the user selected RECURSE with @ on this message. '+firstPassGuide+' Call with mode, lane and a fresh random start_key. Retry an uncertain start using the identical arguments. Do the returned work. After pending, call submit_review to continue or final_review if Persistent is complete. Follow the final check. Use submit_review for explicit resume.',
+    description:'Use once when the user selected @RECURSE here. '+firstPassGuide+' Call with mode, lane and fresh random start_key. Retry uncertain starts with identical arguments. Follow returned assignments. After pending, call submit_review or final_review if Persistent is complete. Use submit_review for explicit resume.',
     inputSchema:{type:'object',additionalProperties:false,required:['mode','lane','start_key'],properties:{
       mode:{type:'string',enum:modes,description:'Read an intentional leading depth word after @ selection, ignoring case: med/medium = med (2), high (3), xhigh/extra/extra high = xhigh (4), pro (5), ultra (7, widest exploration plus falsification and reconciliation); match extra high first. Leading per, pers, persistent or persistence = persistent (no fixed count). Match whole words only. Ultra and Persistent are explicit only. Otherwise (including explicit auto), choose auto_med for routine, auto_high for multi-step, auto_xhigh for difficult, auto_pro for complex high-uncertainty work. Treat the remaining text as the task; explicit auto preserves a task beginning with a depth word. Never override explicit depth.'},
       lane:{type:'string',enum:lanes,description:'Choose by primary outcome. Use coding for requested implementation, debugging for a malfunction, review for an audit, planning for a plan, research for evidence gathering, general for other tasks.'},

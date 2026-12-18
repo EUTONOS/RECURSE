@@ -31,7 +31,8 @@ const baseline:Record<Lane,Stage>={
 }
 
 // Included before start_review, which records pass 1 and returns pass 2.
-export const firstPassGuide='Before calling, choose the requested mode and workflow. In pass 1 generate questions internally ('+rangeGuide+', Persistent uses PRO breadth, Auto follows its chosen mode). Investigate every question, including follow-ups. Choose depth per question. Gather initial evidence, inspect code and design options without editing yet, reproduce bugs, inspect review material, map planning constraints or make a draft as appropriate. For each material finding, predict the outcome, vary one assumption in a thought experiment and check against available evidence. Separate predictions from observations. Account for every question before advancing.'
+const persistentFollowups='Generate at least 2 follow-up questions from findings and research and investigate them. Pursue unexpected discoveries.'
+export const firstPassGuide='Before calling, choose mode and workflow. In pass 1 generate questions internally ('+rangeGuide+', Persistent uses PRO breadth, Auto follows its chosen mode). Investigate every question, including follow-ups. Choose depth per question. In Persistent: '+persistentFollowups+' Establish target, requirements and baseline. Gather evidence, inspect code/design without editing yet, reproduce bugs, review, plan or draft. For each material finding, run a thought experiment: vary an assumption, predict and check against evidence. Separate predictions from observations. Account for every question.'
 
 const work:Record<Exclude<Lane,'coding'>,Stage[]>={
   research:[
@@ -138,7 +139,8 @@ export const persistentRecovery={
   assignment:[
     'Research and understand the blocker or reason for the pause. Use the available evidence, tests, logs or documentation to identify the cause.',
     'Apply an authorized fix or workaround. Retry the interrupted step and verify the result against the original goal.',
-    'If it still fails, use what you learned to try a different approach. Respect permissions and user stop requests.'
+    'If it still fails, use what you learned to try a different approach. Respect permissions and user stop requests.',
+    persistentFollowups+' Focus on the blocker, its cause and alternative recovery paths.'
   ].join(' '),
   next:'Check back in only after you have verified the fix. Omit the action field on your next call. '+persistentNext
 }
@@ -147,7 +149,7 @@ export const closingNext='If this closing check reveals unfinished work, call su
 const advance:Record<Lane,string>={
   coding:'Inspect the current code and diff. Before editing, compare viable designs. Implement the next missing behavior and exercise it with a focused test. For a failure, trace the cause, fix it and rerun the check. Check integration and regressions before declaring completion.',
   debugging:'Reproduce the remaining failure or narrow it with a discriminating test. Compare causes, make the authorized fix and rerun the failing case and related checks.',
-  research:'Pursue the most consequential unanswered question with fresh evidence. Trace leads, test a competing explanation and reconcile contradictions. Assess coverage of the requested questions, not every possible tangent.',
+  research:'Pursue the most consequential unanswered question with fresh evidence. Trace leads, test a competing explanation and reconcile contradictions. Assess coverage and follow relevant new leads, exceptions and adjacent discoveries.',
   review:'Inspect the least-tested requirement or remaining concern. Try to reproduce it, check counterexamples, and separate confirmed findings from uncertainty. Only edit when asked.',
   planning:'Resolve the next missing decision, dependency or failure case. Walk through the plan against the constraints and refine it until it answers the requested decisions.',
   general:'Complete the next missing part of the deliverable. Exercise a concrete example and an edge case, compare with the request and correct any mismatch.'
@@ -162,20 +164,35 @@ export function persistentStages(lane:Lane){
   ]
 }
 
+// Each full Persistent work/closing pass has the same investigation contract.
+// This is in-chat guidance, not a new submission field or server-side pass quota.
+function persistentInquiry(lane:Lane){
+  return [
+    'Generate '+questionRange(5)+' distinct questions internally for this pass, based on the goal, prior findings and verification gaps. Investigate every question. Choose the depth of investigation per question.',
+    persistentFollowups+' Trace relevant leads, contradictions, exceptions and alternative explanations; use what you discover to guide the next investigation.',
+    'For each material finding, run a thought experiment: predict the outcome, change an assumption and compare. '+simulation[lane],
+    'Separate predictions from observations. Test claims against actual evidence or tools when available. Revise conclusions when the evidence changes; a passing test proves only what it actually checks.',
+    'Keep an internal coverage checklist of the exact target, requirements, questions, findings and necessary verification. Account for every question with a supported result or a specific unresolved gap after attempting the check.'
+  ].join(' ')
+}
+const persistentCompletion='Before requesting completion, compare actual work and evidence with every requested outcome. If any available authorized investigation, implementation or verification could materially improve the result or resolve a required gap, do it and continue. Do not treat a proposed step, a different target or version, an assumption, an unavailable check or a disclosed limitation as proof of completion.'
 export function persistentAssignment(lane:Lane,closing:boolean,repair=false){
-  const scope='Respect the user’s scope, permissions and stop requests.'
+  const scope='Respect the user’s scope, constraints, browsing preferences, privacy, permissions and stop requests. Avoid filler and repeated unchanged work.'
   if(closing){
     const pro=reviewStages(lane,5)[4]
     return [
       'Closing review. '+pro.title+'.',pro.detail,
-      'Challenge the claim that the entire original goal is complete. Compare the actual deliverable with each requirement, including delivery and verification. Try a realistic failure case. Check the results of any corrections. A proposed step, an untested assumption or a failed required check cannot count as completion.',
-      'Distinguish actual evidence from predictions. Never claim an unperformed check.',scope
+      persistentInquiry(lane),
+      'Act as a skeptical reviewer. Challenge the claim that the entire original goal is complete. Revisit the weakest-covered requirement and try to disprove the most consequential findings or assumptions. Compare the actual deliverable with each requirement, including delivery and verification. Try a realistic failure case. Check the results of any corrections.',
+      persistentCompletion,
+      'Never claim an unperformed check. If a gap remains, return to work using the same run.',scope
     ].join(' ')
   }
   return [
     repair?'Resolve the gap found in the closing review and verify the correction.':'Recheck the original goal against the actual work so far. Choose the most important unfinished part and do it now.',
     advance[lane],
-    'Generate '+questionRange(5)+' relevant questions internally. Investigate every question at a useful depth. Run a thought experiment, vary one assumption and check predictions against evidence.',
-    'Build on prior results. If work stalls, investigate the cause, try an authorized fix or alternative and verify the result before checking in. Finish all requested parts and applicable checks before requesting final review. Do not repeat unchanged work or invent extra tasks.',scope
+    persistentInquiry(lane),
+    'Build on prior results. If work stalls, investigate the cause, try an authorized fix or alternative and verify the result before checking in.',
+    persistentCompletion,scope
   ].join(' ')
 }

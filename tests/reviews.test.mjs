@@ -203,7 +203,7 @@ test('dashboard-only diagnostics count retries, bad tickets, conflicting actions
  const late=connect(db,'person1',70000000)
  assert.deepEqual(await late.submit({action:'resume',command:'resume',run_id:start.run_id}),step)
  const [row]=await (await late.log()).json()
- assert.equal(row.diagnostics.version,'2.4.2')
+ assert.equal(row.diagnostics.version,'2.4.3')
  assert.equal(row.diagnostics.automatic,false)
  for(const key of ['retry','missing','conflict','stale','resume'])assert.equal(row.diagnostics[key],1)
  assert.equal(row.diagnostics.last,'resume')
@@ -627,6 +627,50 @@ test('Persistent activation is explicit and uses two minimal calls across all fo
   await u.error('start_review',{...persistentStart,mode:task.split(' ')[0]})
  }
  await u.error('start_review',{...persistentStart,mode:'auto_persistent'})
+})
+
+test('Persistent carries follow-up investigation, evidence coverage and skeptical completion through every lane',async()=>{
+ const u=connect(storage())
+ const info=await u.rpc('server/discover')
+ const start=(await u.rpc('tools/list')).tools[0]
+ for(const text of [info.instructions,start.description]){
+  assert.match(text,/Persistent.*at least 2 follow-up questions/)
+  assert.match(text,/research and investigate them/)
+  assert.match(text,/unexpected discoveries/)
+ }
+ const inquiry=assignment=>{
+  assert.match(assignment,/Generate 3–10 distinct questions internally/)
+  assert.match(assignment,/Investigate every question/)
+  assert.match(assignment,/at least 2 follow-up questions from findings/)
+  assert.match(assignment,/research and investigate them/)
+  assert.match(assignment,/unexpected discoveries/)
+  assert.match(assignment,/For each material finding, run a thought experiment/)
+  assert.match(assignment,/Separate predictions from observations/)
+  assert.match(assignment,/internal coverage checklist/)
+  assert.match(assignment,/supported result or a specific unresolved gap/)
+  assert.match(assignment,/passing test proves only what it actually checks/)
+  assert.match(assignment,/any available authorized investigation, implementation or verification/)
+ }
+ for(const lane of lanes){
+  const start=await u.invoke('start_review',{mode:'persistent',lane})
+  inquiry(start.assignment)
+  const continued=await u.submit(pass(start))
+  inquiry(continued.assignment)
+  const final=await u.invoke('final_review',pass(continued))
+  inquiry(final.assignment)
+  assert.match(final.assignment,/skeptical reviewer/)
+  assert.match(final.assignment,/weakest-covered requirement/)
+  assert.match(final.assignment,/try to disprove the most consequential/)
+  const reopened=await u.submit(pass(final))
+  inquiry(reopened.assignment)
+  const recovery=await u.submit({...pass(reopened),action:'blocked'})
+  assert.match(recovery.assignment,/at least 2 follow-up questions/)
+  assert.match(recovery.assignment,/alternative recovery paths/)
+  assert.equal(recovery.passes_recorded,reopened.passes_recorded)
+  assert.equal(recovery.next_pass,reopened.next_pass)
+  const fixed=await u.invoke('start_review',{mode:'pro',lane})
+  assert.doesNotMatch(fixed.assignment,/at least 2 follow-up questions/)
+ }
 })
 
 test('Persistent has no fixed limit, survives timing rollover and can repair a failed closing check',async()=>{

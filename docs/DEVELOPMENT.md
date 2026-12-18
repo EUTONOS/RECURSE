@@ -13,7 +13,7 @@ npm run typecheck
 npm run build
 ```
 
-The 2.4.2 preview retains the dependency versions from 2.2.3. Reconsider the overrides for cross-spawn, esbuild and fflate on future upgrades. The first command installs locked dependencies; do not run two installers simultaneously. Do not use `npm audit fix --force` without reviewing the lockfile and running regressions. Where available, run both `npm audit` and `npm audit --omit=dev` and review results; automated audits are not complete security assurance.
+The 2.4.3 preview retains the dependency versions from 2.2.3. Reconsider the overrides for cross-spawn, esbuild and fflate on future upgrades. The first command installs locked dependencies; do not run two installers simultaneously. Do not use `npm audit fix --force` without reviewing the lockfile and running regressions. Where available, run both `npm audit` and `npm audit --omit=dev` and review results; automated audits are not complete security assurance.
 
 Local preview: `npm run dev` runs the development server. Use the printed loopback link only. On the portable local profile, the simulated sign-in route `/signin-with-chatgpt?return_to=/` provides a synthetic local identity; never expose this preview publicly. Use the Sites workflow for hosted previews and real authentication. For a built local preview, `npm run start` runs loopback Wrangler. Apply the existing SQL migrations to a **fresh local** DB in order as needed, using the local config and persist directory; never rerun already-applied SQL or copy private runtime storage. Hosted publishing applies the tracked migrations to its own DB.
 

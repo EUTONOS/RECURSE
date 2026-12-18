@@ -60,7 +60,7 @@ Select RECURSE again and send a task such as:
 per Review the small utility, fix confirmed defects, run regression tests and report the results when complete.
 ```
 
-Persistent checks in repeatedly until the model requests a closing review. The closing assignment may identify further work and return the run to an active state. Reporting a blocker or pause produces a troubleshooting assignment rather than a completed run. The host and model still control tool availability and execution limits.
+Persistent checks in repeatedly until the model requests a closing review. Every work and closing pass investigates 3–10 questions plus at least two follow-up questions from findings, follows unexpected discoveries and checks coverage internally. The blocker assignment also asks for follow-up investigation. No extra tool payload is required. The closing assignment may identify further work and return the run to an active state. Reporting a blocker or pause produces a troubleshooting assignment rather than a completed run. The host and model still control tool availability and execution limits.
 
 ## Troubleshooting
 
@@ -74,7 +74,7 @@ Persistent checks in repeatedly until the model requests a closing review. The c
 
 ## Update or uninstall
 
-For version 2.4.2, keep your existing database and plugin. No new migration is required when updating from 2.2.3. After updating, check that Home still shows your earlier activity and that the plugin offers Ultra and Persistent in a fresh chat and that its start tool includes `start_key`.
+For version 2.4.3, keep your existing database and plugin. No new migration is required when updating from 2.2.3. After updating, check that Home still shows your earlier activity and that the plugin offers Ultra and Persistent in a fresh chat and that its start tool includes `start_key`.
 
 To update, give a Site-capable agent the new source and ask it to apply it to **your existing Site**, preserving its Site ID, audience, database, history and plugin; review the changes and require tests before private publication. Do not import someone else's identity or runtime state.
 
