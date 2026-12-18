@@ -1,5 +1,8 @@
 import { workspaceCall, workspaceRoute, workspaceTools } from './workspace.ts'
 import { researchCall, researchTools } from './research.ts'
+import { labCall, labTools } from '../tools/lab.ts'
+import { studioOpen, studioTools } from '../tools/studio.ts'
+import { studioHtml, studioUri } from '../tools/studio-ui.ts'
 import { readBody, bodyErrorResponse, isJSON, sameOrigin, mcpOrigin, anonymousBodyLimit } from './request.ts'
 import { diagnostics, initialDiagnostics, note, release } from './diagnostics.ts'
 import { names, levels, passCount, persistentProfile, persistentAliases, isPersistentMode } from './review-profiles.ts';
@@ -43,7 +46,7 @@ export const tools=[
     inputSchema:{type:'object',additionalProperties:false,required:['run_id','ticket'],properties:{
       run_id:field('Current Persistent run ID.',32,32),ticket:field('Current ticket from the latest RECURSE assignment.',32,32)
     }},annotations:baseHints},
-  ...researchTools, ...workspaceTools
+  ...researchTools, ...workspaceTools, ...labTools, ...studioTools
 ]
 // Only validation errors from this module are safe to disclose.
 class ReviewError extends Error {}
@@ -240,6 +243,20 @@ async function usage(db:D1Database,owner:string,since:number):Promise<UsageStats
 function json(x:unknown,status=200){return Response.json(x,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})}
 export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
   const url=new URL(req.url), owner=req.headers.get('oai-authenticated-user-id')
+  if(url.pathname==='/api/tools') {
+    if(!owner)return json({error:'Sign in to use RECURSE.'},401)
+    if(req.method!=='POST')return json({error:'Method not allowed.'},405)
+    if(!sameOrigin(req))return json({error:'Same-origin requests only.'},403)
+    if(!isJSON(req))return json({error:'JSON required.'},415)
+    let raw:string|null
+    try{raw=await readBody(req,80000)}catch(e){return bodyErrorResponse(e)??json({error:'Invalid request.'},400)}
+    if(raw===null)return json({error:'Request too large.'},413)
+    try{
+      const body=JSON.parse(raw)
+      if(!valid(body)||typeof body.name!=='string'||!valid(body.arguments)||Object.keys(body).some(k=>k!=='name'&&k!=='arguments')||!labTools.some(t=>t.name===body.name))return json({error:'Unknown tool or arguments.'},400)
+      return json(labCall(body.name,body.arguments))
+    }catch(e){return json({error:e instanceof Error&&e.message.length<150?e.message:'Tool request failed.'},400)}
+  }
   if(url.pathname==='/api/workspace'||url.pathname==='/api/references'){
     if(!owner)return json({error:'Sign in to use RECURSE.'},401)
     if(req.method!=='POST')return json({error:'Method not allowed.'},405)
@@ -304,13 +321,15 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
   const rpc=(result:unknown)=>json({jsonrpc:'2.0',id:msg.id,result})
   const info={name:'eutonos-recurse',title:'RECURSE',version:release}
   const params=valid(msg.params)?msg.params:{}
-  if(msg.method==='server/discover')return rpc({supportedVersions:[version],capabilities:{tools:{}},serverInfo:info,instructions:guidance})
+  if(msg.method==='server/discover')return rpc({supportedVersions:[version],capabilities:{tools:{},resources:{}},serverInfo:info,instructions:guidance})
   if(msg.method==='initialize'){
     const requested=params.protocolVersion
-    return rpc({protocolVersion:typeof requested==='string'&&['2025-11-25','2025-06-18','2025-03-26',version].includes(requested)?requested:'2025-11-25',capabilities:{tools:{}},serverInfo:info,instructions:guidance})
+    return rpc({protocolVersion:typeof requested==='string'&&['2025-11-25','2025-06-18','2025-03-26',version].includes(requested)?requested:'2025-11-25',capabilities:{tools:{},resources:{}},serverInfo:info,instructions:guidance})
   }
   if(msg.method==='ping')return rpc({})
   if(msg.method==='tools/list')return rpc({tools})
+  if(msg.method==='resources/list')return rpc({resources:[{uri:studioUri,name:'RECURSE Studio',mimeType:'text/html;profile=mcp-app'}]})
+  if(msg.method==='resources/read')return params.uri===studioUri?rpc({contents:[{uri:studioUri,mimeType:'text/html;profile=mcp-app',text:studioHtml}]}):json({jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Unknown resource URI'}})
   if(msg.method!=='tools/call')return json({jsonrpc:'2.0',id:msg.id??null,error:{code:-32601,message:'Method not found'}})
   const error=(text:string)=>rpc({isError:true,content:[{type:'text',text}]})
   if(!owner)return error('Connect your private RECURSE plugin with ChatGPT.')
@@ -318,17 +337,21 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
   const name=params.name, args=params.arguments
   const research=researchTools.some(t=>t.name===name)
   const project=workspaceTools.some(t=>t.name===name)
-  if(name!=='workspace_write'&&raw.length>32768)return error('Request too large.')
-  if(research||project){
+  const lab=labTools.some(t=>t.name===name)
+  const studio=studioTools.some(t=>t.name===name)
+  if(!['workspace_write','lab_analyze_flow','lab_compare_text'].includes(name)&&raw.length>32768)return error('Request too large.')
+  if((lab||studio)&&raw.length>80000)return error('Request too large.')
+  if(research||project||lab||studio){
     // A single JSON content block avoids echoing file contents twice. These calls
     // never change review progress. Export and removal are dashboard-only.
-    if(project&&!db)return error('Project storage is unavailable.')
+    if((project||studio)&&!db)return error('Project storage is unavailable.')
     try{
-      const result=research?await researchCall(name,args):await workspaceCall(db!,owner,name,args)
+      const result=research?await researchCall(name,args):project?await workspaceCall(db!,owner,name,args):lab?labCall(name,args):await studioOpen(db!,owner,args)
+      if(studio){const opened=result as Awaited<ReturnType<typeof studioOpen>>;return rpc({content:[{type:'text',text:'RECURSE Studio opened for project '+opened.project_id+'. The user can submit a saved decision in the interactive UI. If no UI appears, use workspace_read on '+opened.path+' after the user edits it.'}],structuredContent:opened})}
       return rpc({content:[{type:'text',text:JSON.stringify(result)}]})
     }catch(e){
-      if(e instanceof Error && /^(Provide |Workspace )/.test(e.message))return error(e.message)
-      return error(research?'Reference check unavailable.':'Project operation unavailable. Reload the project before retrying.')
+      if(e instanceof Error && (/^(Provide |Workspace |Invalid Studio|Unknown |States |A transition|Each text|Text-only|Unexpected |Invalid transition|Unknown flow)/.test(e.message)))return error(e.message)
+      return error(research?'Reference check unavailable.':lab?'Lab analysis failed.':studio?'Studio could not be opened; verify your project.':'Project operation unavailable. Reload the project before retrying.')
     }
   }
   if(!db)return error('Review storage is unavailable. No pass was recorded.')

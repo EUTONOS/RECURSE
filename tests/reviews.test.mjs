@@ -27,7 +27,7 @@ function connect(db,owner='person1',time=10000){
 test('discovery, tool descriptions and session isolation',async()=>{
  const db=storage(), u=connect(db),v=connect(db,'person2'), anon=connect(db,'')
  assert.deepEqual((await u.rpc('server/discover')).supportedVersions,['2026-07-28'])
- assert.deepEqual((await u.rpc('tools/list')).tools.map(t=>t.name).sort(),['start_review','submit_review','final_review','workspace_list','workspace_read','workspace_write','workspace_create','workspace_update','check_references'].sort())
+ assert.deepEqual((await u.rpc('tools/list')).tools.map(t=>t.name).sort(),['start_review','submit_review','final_review','workspace_list','workspace_read','workspace_write','workspace_create','workspace_update','check_references','lab_analyze_flow','lab_compare_text','studio_open'].sort())
  assert.ok((await u.rpc('initialize')).capabilities.tools)
  const r=await u.invoke('start_review',start)
  assert.match(await v.error('submit_review',pass(r,1)),/not found/)
@@ -921,4 +921,39 @@ test('each workflow receives a concrete way to challenge a passing result',async
    }
   }
  }
+})
+
+test('Lab MCP functions and Studio resource can be discovered without adding a model turn',async()=>{
+ const db=storage(true),u=connect(db)
+ const list=(await u.rpc('tools/list')).tools
+ assert.ok(list.find(t=>t.name==='studio_open')._meta.ui.resourceUri==='ui://recurse/studio')
+ const resources=await u.rpc('resources/list')
+ assert.equal(resources.resources[0].mimeType,'text/html;profile=mcp-app')
+ const resource=await u.rpc('resources/read',{uri:'ui://recurse/studio'})
+ assert.match(resource.contents[0].text,/Done & submit/)
+ const flow=await u.rpc('tools/call',{name:'lab_analyze_flow',arguments:{states:['start','done','lost'],start:'start',transitions:[{from:'start',to:'done',event:'go'}],required:['lost']}})
+ assert.equal(JSON.parse(flow.content[0].text).uncovered[0],'lost')
+ const diff=await u.rpc('tools/call',{name:'lab_compare_text',arguments:{before:'a',after:'b'}})
+ assert.equal(JSON.parse(diff.content[0].text).added,1)
+ const p=await u.rpc('tools/call',{name:'workspace_create',arguments:{name:'Studio test'}})
+ const projectId=JSON.parse(p.content[0].text).project.project_id
+ const studio=await u.invoke('studio_open',{project_id:projectId})
+ assert.equal(studio.project_id,projectId)
+ assert.equal(studio.revision,0)
+ assert.equal(studio.path,'tools/studio.json')
+ const written=await u.rpc('tools/call',{name:'workspace_write',arguments:{project_id:projectId,path:studio.path,expected_revision:0,content:JSON.stringify({...studio.document,comment:'Review saved'})}})
+ assert.equal(JSON.parse(written.content[0].text).file.revision,1)
+ const reopened=await u.invoke('studio_open',{project_id:projectId})
+ assert.equal(reopened.revision,1)
+ assert.equal(reopened.document.comment,'Review saved')
+})
+test('Lab route requires owner, origin and bounded inputs',async()=>{
+ const db=storage()
+ const send=(headers,body)=>route(new Request('https://example.invalid/api/tools',{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)}),db)
+ const args={name:'lab_compare_text',arguments:{before:'before',after:'after'}}
+ assert.equal((await send({},args)).status,401)
+ assert.equal((await send({'oai-authenticated-user-id':'person1',origin:'https://other.invalid'},args)).status,403)
+ const good=await send({'oai-authenticated-user-id':'person1',origin:'https://example.invalid'},args)
+ assert.equal(good.status,200)
+ assert.equal((await good.json()).added,1)
 })

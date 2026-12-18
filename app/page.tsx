@@ -319,6 +319,7 @@ export default function Home(){
    <button ref={menuButton} className="menu-toggle" aria-label={menuOpen?'Close navigation':'Open navigation'} aria-expanded={menuOpen} aria-controls="site-navigation" onClick={()=>setMenuOpen(open=>!open)}>{menuOpen?<X/>:<Menu/>}</button>
    <nav id="site-navigation" className="nav-popover" aria-label="RECURSE pages" hidden={!menuOpen}>
     {navigation.map(({page,label,Icon})=><a key={page} href={'#'+page} aria-current={view===page?'page':undefined} onClick={()=>{setMenuOpen(false);menuButton.current?.focus()}}><Icon/>{label}</a>)}
+    <a href="/tools" onClick={()=>setMenuOpen(false)}><ScanSearch/>Tools Lab</a>
    </nav>
   </div>
  </div></header>
