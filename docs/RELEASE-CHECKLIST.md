@@ -2,13 +2,13 @@
 
 Use a fresh source export and a separate private test instance. Do not test a new-person install by reusing the maintainer's live Site.
 
-**2.4.3 public source preview · December 18, 2026**
+**2.4.4 public source preview · December 18, 2026**
 
 The dependency versions match the 2.2.3 preview. Recheck advisories before deployment. Keep local development on loopback and the hosted Site private.
 
 ## Automated and source checks
 
-- [x] 103 automated tests, TypeScript check, Worker build and diff check. Coverage includes Persistent first-pass, follow-up, work, recovery and skeptical closing instructions across all six lanes, fixed and Persistent workflows, final handoff, concurrent start retries and loss of response, DOI parsing, resume, timing, history and usage isolation.
+- [x] 104 automated tests, TypeScript check, Worker build and diff check. Coverage includes Persistent first-pass, follow-up, work, recovery and skeptical closing instructions across all six lanes, fixed and Persistent workflows, final handoff, concurrent start retries and loss of response, DOI parsing, resume, timing, history and usage isolation.
 - [x] Review dependency audit results. The prior 2.3.1 release audit reported zero known advisories on December 18, 2026. The dependency versions are unchanged. Recheck on installation.
 - [x] Verify sanitized source export has no private Site/project/plugin ID or URL, credentials, runtime storage or original Git history. The owner-supplied dashboard images contain permitted timestamps and progress, not Site URLs or run IDs; embedded image metadata was removed.
 - [ ] Retained-template import works into a new empty project directory, including the D1/MCP declarations and SQL migrations.

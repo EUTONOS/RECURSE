@@ -1,3 +1,9 @@
+# RECURSE 2.4.4 — public source preview
+
+Every mode asks the model to design and run an additional targeted check where authorized and feasible. Each workflow includes a concrete way to challenge the result. Persistent recovery also checks for failures the workaround may hide. All 104 tests passed. Live model adherence remains unverified.
+
+---
+
 # RECURSE 2.4.3 — public source preview
 
 December 18, 2026

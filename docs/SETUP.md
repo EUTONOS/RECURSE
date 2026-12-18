@@ -74,7 +74,7 @@ Persistent checks in repeatedly until the model requests a closing review. Every
 
 ## Update or uninstall
 
-For version 2.4.3, keep your existing database and plugin. No new migration is required when updating from 2.2.3. After updating, check that Home still shows your earlier activity and that the plugin offers Ultra and Persistent in a fresh chat and that its start tool includes `start_key`.
+For version 2.4.4, keep your existing database and plugin. No new migration is required when updating from 2.2.3. After updating, check that Home still shows your earlier activity and that the plugin offers Ultra and Persistent in a fresh chat and that its start tool includes `start_key`.
 
 To update, give a Site-capable agent the new source and ask it to apply it to **your existing Site**, preserving its Site ID, audience, database, history and plugin; review the changes and require tests before private publication. Do not import someone else's identity or runtime state.
 

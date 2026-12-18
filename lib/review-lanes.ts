@@ -32,7 +32,22 @@ const baseline:Record<Lane,Stage>={
 
 // Included before start_review, which records pass 1 and returns pass 2.
 const persistentFollowups='Generate at least 2 follow-up questions from findings and research and investigate them. Pursue unexpected discoveries.'
-export const firstPassGuide='Before calling, choose mode and workflow. In pass 1 generate questions internally ('+rangeGuide+', Persistent uses PRO breadth, Auto follows its chosen mode). Investigate every question, including follow-ups. Choose depth per question. In Persistent: '+persistentFollowups+' Establish target, requirements and baseline. Gather evidence, inspect code/design without editing yet, reproduce bugs, review, plan or draft. For each material finding, run a thought experiment: vary an assumption, predict and check against evidence. Separate predictions from observations. Account for every question.'
+const challenge='Ask what could still be wrong despite passing checks. Design and run a new check that could expose it when authorized and feasible.'
+export const firstPassGuide='Choose mode and workflow. In pass 1 generate questions internally ('+rangeGuide+', Persistent like PRO, Auto by depth). Investigate every question and follow-up at chosen depth. Persistent: '+persistentFollowups+' Verify target and requirements. Gather evidence, inspect code/design without editing yet, reproduce, review, plan or draft. For each material finding, run a thought experiment. Vary an assumption and compare predictions to evidence. '+challenge+' Account for every question and gap.'
+
+const probes:Record<Lane,string>={
+  coding:'For each passing test, inspect its assertions for missed paths, boundaries, interactions and failure states. Group related gaps and execute targeted tests, including recovery where relevant.',
+  debugging:'Vary a trigger or event order that could distinguish the suspected cause from a rival. Retry the original failure and an adjacent case.',
+  research:'Seek a contrary result or exception. Check original methods, exclusions and whether corroborating sources reuse the same evidence.',
+  review:'Verify the exact version. Trace what each passing test covers and exercise an overlooked path or counterexample without unauthorized edits.',
+  planning:'Rehearse a failed dependency or changed constraint. Verify the fallback against available resources and deadlines.',
+  general:'Try a realistic case where the result could fail despite meeting the obvious criteria. Compare the outcome with the original request.'
+}
+function verifyBeyond(lane:Lane){
+  return [challenge,probes[lane],
+    'For each material conclusion, identify an untested assumption and predict what would disprove it. Compare that prediction with the observed outcome. Investigate unexpected results, trace their cause and impact, revise and recheck affected conclusions. If a check cannot run, explain the specific gap without claiming verification.'
+  ].join(' ')
+}
 
 const work:Record<Exclude<Lane,'coding'>,Stage[]>={
   research:[
@@ -125,10 +140,11 @@ export function assignmentFor(lane:Lane,total:number,nextPass:number,ultra=false
     current.detail,
     'Before deciding, run a thought experiment for each material finding. Predict the outcome, change an assumption and compare. '+simulation[lane],
     'Separate predictions from observations. Check where predictions differ using evidence or tools. Revise the answer, design or next check accordingly. Respect user constraints, browsing preferences, privacy and permissions.',
+    verifyBeyond(lane),
     nextPass===2?'Cover any gaps from the initial pass.':'',
     ultra&&nextPass===5?'Retain the preliminary result for verification. Do not give the final answer yet.':'',
     'Account for every question with a supported result or a specific gap after attempting the check.',
-    final?'Reconcile with the original request. Report material gaps and decisive checks in the requested format.':''
+    final?'Investigate new material gaps now before answering. Reconcile with the original request. Report material gaps and decisive checks in the requested format.':''
   ].filter(Boolean).join(' ')
 }
 
@@ -140,6 +156,7 @@ export const persistentRecovery={
     'Research and understand the blocker or reason for the pause. Use the available evidence, tests, logs or documentation to identify the cause.',
     'Apply an authorized fix or workaround. Retry the interrupted step and verify the result against the original goal.',
     'If it still fails, use what you learned to try a different approach. Respect permissions and user stop requests.',
+    challenge+' Test whether the workaround also survives a different failure condition. Investigate surprises and recheck the fix.',
     persistentFollowups+' Focus on the blocker, its cause and alternative recovery paths.'
   ].join(' '),
   next:'Check back in only after you have verified the fix. Omit the action field on your next call. '+persistentNext
@@ -171,7 +188,8 @@ function persistentInquiry(lane:Lane){
     'Generate '+questionRange(5)+' distinct questions internally for this pass, based on the goal, prior findings and verification gaps. Investigate every question. Choose the depth of investigation per question.',
     persistentFollowups+' Trace relevant leads, contradictions, exceptions and alternative explanations; use what you discover to guide the next investigation.',
     'For each material finding, run a thought experiment: predict the outcome, change an assumption and compare. '+simulation[lane],
-    'Separate predictions from observations. Test claims against actual evidence or tools when available. Revise conclusions when the evidence changes; a passing test proves only what it actually checks.',
+    'Separate predictions from observations. Test claims against actual evidence or tools when available. Revise conclusions when the evidence changes.',
+    verifyBeyond(lane),
     'Keep an internal coverage checklist of the exact target, requirements, questions, findings and necessary verification. Account for every question with a supported result or a specific unresolved gap after attempting the check.'
   ].join(' ')
 }

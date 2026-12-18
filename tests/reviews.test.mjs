@@ -203,7 +203,7 @@ test('dashboard-only diagnostics count retries, bad tickets, conflicting actions
  const late=connect(db,'person1',70000000)
  assert.deepEqual(await late.submit({action:'resume',command:'resume',run_id:start.run_id}),step)
  const [row]=await (await late.log()).json()
- assert.equal(row.diagnostics.version,'2.4.3')
+ assert.equal(row.diagnostics.version,'2.4.4')
  assert.equal(row.diagnostics.automatic,false)
  for(const key of ['retry','missing','conflict','stale','resume'])assert.equal(row.diagnostics[key],1)
  assert.equal(row.diagnostics.last,'resume')
@@ -515,6 +515,7 @@ test('the discovery and first-call instructions run before registration',async()
  assert.ok(start.description.length<=1024)
  assert.match(start.description,/without editing yet/)
  assert.match(start.description,/thought experiment/)
+ assert.match(start.description,/Design and run a new check/)
  assert.match(submit.description,/every question/)
  assert.deepEqual(start.inputSchema.required,['mode','lane','start_key'])
 })
@@ -532,6 +533,8 @@ test('all 54 explicit and Auto combinations send the correct question ranges ove
    assert.match(r.assignment,/Investigate every question/)
    assert.match(r.assignment,/thought experiment/)
    assert.match(r.assignment,/Separate predictions from observations/)
+   assert.match(r.assignment,/Design and run a new check/)
+   assert.match(r.assignment,/Investigate unexpected results/)
    assert.equal((await u.submit({action:'resume',command:'resume',run_id:r.run_id})).assignment,r.assignment)
    delivered++
    if(i<r.passes_required)r=await u.submit(pass(r))
@@ -648,7 +651,7 @@ test('Persistent carries follow-up investigation, evidence coverage and skeptica
   assert.match(assignment,/Separate predictions from observations/)
   assert.match(assignment,/internal coverage checklist/)
   assert.match(assignment,/supported result or a specific unresolved gap/)
-  assert.match(assignment,/passing test proves only what it actually checks/)
+  assert.match(assignment,/Design and run a new check/)
   assert.match(assignment,/any available authorized investigation, implementation or verification/)
  }
  for(const lane of lanes){
@@ -666,6 +669,7 @@ test('Persistent carries follow-up investigation, evidence coverage and skeptica
   const recovery=await u.submit({...pass(reopened),action:'blocked'})
   assert.match(recovery.assignment,/at least 2 follow-up questions/)
   assert.match(recovery.assignment,/alternative recovery paths/)
+  assert.match(recovery.assignment,/Design and run a new check/)
   assert.equal(recovery.passes_recorded,reopened.passes_recorded)
   assert.equal(recovery.next_pass,reopened.next_pass)
   const fixed=await u.invoke('start_review',{mode:'pro',lane})
@@ -902,4 +906,20 @@ test('keyed starts recover a committed lost acknowledgement and leave expiry unc
  for(const start_key of ['','not a key','0'.repeat(31),'z'.repeat(32),null,true,{},'0'.repeat(33),'0'.repeat(32)+'\n'])
   await u.error('start_review',{...args,start_key})
  assert.equal((await (await u.log()).json()).length,1)
+})
+
+test('each workflow receives a concrete way to challenge a passing result',async()=>{
+ const probes={coding:/execute targeted tests/,review:/overlooked path/,debugging:/event order/,research:/contrary result/,planning:/failed dependency/,general:/realistic case where/}
+ for(const lane of lanes){
+  const u=connect(storage())
+  for(const mode of ['med','persistent']){
+   const r=await u.invoke('start_review',{mode,lane})
+   assert.match(r.assignment,probes[lane])
+   if(mode==='persistent'){
+    const check=await u.invoke('final_review',pass(r))
+    assert.match(check.assignment,probes[lane])
+    assert.match((await u.submit(pass(check))).assignment,probes[lane])
+   }
+  }
+ }
 })
