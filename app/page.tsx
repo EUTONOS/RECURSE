@@ -358,14 +358,17 @@ export default function Home(){
   <div hidden={view!=='research'}><References/></div>
   {opened&&<div hidden={view!=='projects'}><Workspace/></div>}
   <div hidden={view!=='setup'} className="setup-view">
-   <div className="heading"><h1>Test RECURSE in Instant</h1><p>This test uses the plugin picker alone. No custom instruction is required.</p></div>
+   <div className="heading"><h1>Connect and test RECURSE</h1><p>Install the plugin and connect it to this private Site before running the test. No custom instruction is required.</p></div>
    <section className="panel inside">
-   <h3>1. Select the plugin</h3>
+   <h3>1. Install and connect</h3>
+   <p>Open <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">ChatGPT Plugins</a> and find your own RECURSE plugin. Install it if needed. Installation makes the tools available; the authenticated connection lets ChatGPT call this Site’s MCP server.</p>
+   <p>If ChatGPT prompts you to sign in or connect, verify that it is your own private Site and approve the connection. This may be automatic or may be requested again after a session expires or the plugin is updated. Persistent uses the same connection as other modes.</p>
+   <h3>2. Select the plugin</h3>
    <p>Open a new ChatGPT chat and choose Instant. Type <b>@</b> and tap <b>RECURSE</b> in the menu. Look for the selected plugin in the message box.</p>
-   <p className="setup-help">Missing from the picker? Check that your private plugin is installed and connected in <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">ChatGPT Plugins</a>.</p>
-   <h3>2. Paste this message and send</h3>
+   <p className="setup-help">Missing from the picker or receiving a connection error? Check the correct account and Site in ChatGPT Plugins, complete any authorization prompt, and open a fresh chat. Do not create another Site or make this one public.</p>
+   <h3>3. Paste this message and send</h3>
    <div className="setup-example"><code>{firstTestPrompt}</code><CopyButton compact caption="Copy test message" value={firstTestPrompt}/></div>
-   <h3>3. Check the result</h3>
+   <h3>4. Check the result</h3>
    <p>Look for <strong>$76.79</strong> in the answer. Refresh <a href="#activity">Recent activity</a> and match the time to a new <strong>High 3/3</strong> run. Expand it to check for <strong>Explicit · New start tool</strong>. Full bars mean the final prompt was sent.</p>
    <h3>Try Auto</h3><p>In a fresh Instant chat, select the plugin again and send just the question. Look for a new row marked <b>Auto</b>. The agent chooses between two and five passes.</p>
    <div className="setup-example"><code>{firstTest}</code><CopyButton compact caption="Copy Auto test" value={firstTest}/></div>

@@ -14,14 +14,16 @@ You create your own private dashboard and plugin with ChatGPT Sites. Your review
 2. Copy this prompt into the chat and send it.
 
    ```text
-   Install RECURSE for me from https://github.com/EUTONOS/RECURSE. Read the README and docs/SETUP.md and follow the installation instructions. Review the actual source, create a new private ChatGPT Site under my account with its own database and RECURSE plugin, run the checks, publish privately, and give me the dashboard link. Do not use anyone else's Site or credentials. Tell me only the steps I need to complete myself.
+   Install RECURSE for me from https://github.com/EUTONOS/RECURSE. Read the README and docs/SETUP.md and follow the installation instructions. Review the actual source, create a new private ChatGPT Site under my account with its own database and RECURSE plugin, run the checks, publish privately, and give me the dashboard link. Do not use anyone else's Site or credentials. Verify installation AND the authenticated server connection with a real test invocation; if a connection or sign-in prompt appears, tell me what to approve and wait for me. Do not report setup complete until the test appears on my dashboard. Tell me only the steps I need to complete myself.
    ```
 
-3. Open the dashboard link when your agent says it is ready. Connect your newly created RECURSE plugin if prompted. Open **Setup** from the dashboard menu and follow the quick test.
+3. Open the dashboard link when your agent says it is ready. Installing or seeing RECURSE in the picker is not enough: connect the plugin to the MCP server on your own private Site. If ChatGPT asks to sign in, connect or authorize the service, complete that flow using your own account. Open **Setup** from the dashboard menu and follow the quick test.
 
 If the agent cannot retrieve the complete repository, use **Code → Download ZIP**, attach the ZIP to the chat and send the same installation prompt. Use ChatGPT web or desktop if your phone's app lacks Site creation or plugin setup. See the [step-by-step setup guide](docs/SETUP.md).
 
 You need an eligible ChatGPT account with Site hosting and Site-hosted MCP plugins. Installation and hosting are subject to plan and usage limits. No separate model API key, custom instruction or skill is required.
+
+**Why a connection prompt can appear:** The installed plugin is the tool definition; the authenticated connection allows ChatGPT to invoke the private Site's MCP server at `/mcp`. Sites may connect it automatically, but first use or a renewed/expired session can require authorization. Republishing refreshes tool definitions; a new approval prompt after an update does not, by itself, mean that RECURSE added new permissions or that Persistent needs special access. Do not make your Site public or paste credentials to bypass this step.
 
 ## How to use RECURSE
 
