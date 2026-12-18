@@ -1,3 +1,17 @@
+# RECURSE 2.4.2 — public source preview
+
+December 18, 2026
+
+- Persistent mode (`per`, `pers`, `persistent`, `persistence`) repeats the work loop until the model calls `final_review`. The closing review may send it back to work. Blocker or pause reports request troubleshooting without advancing the pass.
+- The tracker displays open-ended Persistent check-ins and closing reviews along with fixed-depth runs.
+- Start retries use a model-generated random key, scoped to the signed-in owner. Concurrent retries or a lost start response with the same arguments recover the existing run instead of adding another. Legacy cached schemas without keys retain the prior recovery instructions. No new database migration is required.
+- Reference checking accepts older DOI formats with reserved characters and safely encodes them when contacting the public providers. Resolver URLs must encode reserved characters.
+- The owner-private update deployed successfully. All 102 automated tests, the TypeScript check, production build and diff check passed. Fresh-account installation and client smoke tests remain pending.
+
+Follow the [update steps](SETUP.md#update-or-uninstall) to retain your own database and plugin. See the [release checklist](RELEASE-CHECKLIST.md).
+
+---
+
 # RECURSE 2.3.1 — public source preview
 
 December 18, 2026

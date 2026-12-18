@@ -347,3 +347,18 @@ body:has(dialog[open]){overflow:hidden}
  .guide-toggle{min-height:56px;font-size:1.08rem}
  .guide-content{padding-bottom:16px}
 }
+
+/* Persistent is explicit. Auto keeps its existing depth choices. */
+.log .loop-meter{color:var(--tone);font-variant-numeric:tabular-nums}
+@media(min-width:1061px){
+ .profiles{grid-template-columns:repeat(7,minmax(0,1fr));gap:11px}
+ .profiles .profile{padding:16px 12px}
+ .profiles .profile .radio{right:10px;top:17px}
+ .profiles .pname{font-size:1rem}
+}
+@media(min-width:661px) and (max-width:1060px){
+ .profiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .profiles .profile:first-child{grid-column:span 2}
+ .profiles .profile{height:125px}
+ .profiles .profile .glyph{width:60px}
+}

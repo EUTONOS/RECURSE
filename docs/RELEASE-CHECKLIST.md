@@ -2,14 +2,14 @@
 
 Use a fresh source export and a separate private test instance. Do not test a new-person install by reusing the maintainer's live Site.
 
-**2.3.1 public source preview · December 18, 2026**
+**2.4.2 public source preview · December 18, 2026**
 
 The dependency versions match the 2.2.3 preview. Recheck advisories before deployment. Keep local development on loopback and the hosted Site private.
 
 ## Automated and source checks
 
-- [x] Clean install, 91 automated tests, TypeScript check, Worker build and diff check. Coverage includes all 54 depth and workflow combinations, final handoff, retries, resume, timing, history and usage isolation.
-- [x] Review dependency audit results. Both full and production-only npm audits reported zero known advisories on December 18, 2026.
+- [x] 102 automated tests, TypeScript check, Worker build and diff check. Coverage includes fixed and Persistent workflows, final handoff, concurrent start retries and loss of response, DOI parsing, resume, timing, history and usage isolation.
+- [x] Review dependency audit results. The prior 2.3.1 release audit reported zero known advisories on December 18, 2026. The dependency versions are unchanged. Recheck on installation.
 - [x] Verify sanitized source export has no private Site/project/plugin ID or URL, credentials, runtime storage or original Git history. The owner-supplied dashboard images contain permitted timestamps and progress, not Site URLs or run IDs; embedded image metadata was removed.
 - [ ] Retained-template import works into a new empty project directory, including the D1/MCP declarations and SQL migrations.
 - [x] Keep the existing MIT license, third-party notices and approved earlier screenshots. The tracker illustration uses sample values.
@@ -18,8 +18,8 @@ The dependency versions match the 2.2.3 preview. Recheck advisories before deplo
 ## Real product smoke test (not replaced by local tests)
 
 - [ ] A user on an eligible account creates a different, private Site using the exact candidate ZIP; database and plugin are newly provisioned; dashboard starts empty.
-- [ ] Install/connect own plugin; check start_review with five fixed and four automatic modes, submit/resume, reference check and workspace tools (seven tools total). Verify the tool schema includes the required lane field.
-- [ ] Try Medium (2/2), High (3/3), Extra High (4/4), PRO (5/5), Ultra (7/7) and Auto. Inspect the returned workflow. Test one research lead and one coding plan/build/test review. Confirm selecting the plugin without a depth prefix uses Auto, and an ordinary unselected message does not start a run.
+- [ ] Install/connect own plugin; check start_review with five fixed and four automatic modes plus Persistent, submit/resume, final_review, reference check and workspace tools. Verify the start tool schema includes the required lane and start_key fields.
+- [ ] Try Medium (2/2), High (3/3), Extra High (4/4), PRO (5/5), Ultra (7/7) and Auto. Try Persistent with unfinished work, blocker recovery and a closing check that reopens work. Inspect the returned workflow. Test one research lead and one coding plan/build/test review. Confirm selecting the plugin without a depth prefix uses Auto, and an ordinary unselected message does not start a run.
 - [ ] Simulate an intentionally interrupted review, resume in the original chat, recover a final assignment once, and test overlapping separate chats. Verify no duplicated check-ins or cross-run progression.
 - [ ] Watch an Ultra run change passes. Confirm timers freeze, a reload restores the latest run, and the next run replaces it. Check Medium has no measured duration. Verify usage, history filters, older timelines and recovery.
 - [ ] Use only synthetic project data: create/save/read, revision conflict, draft restore, ZIP export, and recover before removal; no sensitive files. Check public reference lookup and its error handling.

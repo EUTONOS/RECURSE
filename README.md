@@ -8,7 +8,7 @@ You create your own private dashboard and plugin with ChatGPT Sites. Your review
 
 ## Install RECURSE
 
-> **2.3.1 public source preview** · Use a private ChatGPT Site. Fresh-account testing is still pending. See the [release checklist](docs/RELEASE-CHECKLIST.md).
+> **2.4.2 public source preview** · Use a private ChatGPT Site. Fresh-account testing is still pending. See the [release checklist](docs/RELEASE-CHECKLIST.md).
 
 1. Open a ChatGPT chat with access to **Sites** (an Extra High model is recommended for installation).
 2. Copy this prompt into the chat and send it.
@@ -37,8 +37,9 @@ You need an eligible ChatGPT account with Site hosting and Site-hosted MCP plugi
 | `xhigh`, `extra` or `extra high` | Extra High | 4 | 2–5 |
 | `pro` | PRO | 5 | 3–10 |
 | `ultra` | Ultra | 7 | 4–15 |
+| `per`, `pers`, `persistent`, `persistence` | Persistent | Open-ended | 3–10 |
 
-Auto chooses Medium through PRO. Choose Ultra explicitly for the widest investigation and two extra verification passes.
+Auto chooses Medium through PRO. Choose Ultra explicitly for the widest investigation and two extra verification passes, or Persistent for open-ended work until the goal is complete.
 
 Try this after selecting RECURSE.
 
@@ -63,6 +64,12 @@ For example, a checkout service might retry a payment after a timeout. What if t
 | Ultra | Challenge the architecture, implement in steps, test recovery and review the whole user path. Pass 6 tries to disprove the two assumptions that matter most. Pass 7 revises the result and explains what held up, changed or remains untested. |
 
 Research, debugging, planning, review and general tasks have their own assignments. Ultra can challenge research claims the same way it challenges design assumptions.
+
+## Persistent mode
+
+Select RECURSE and type `per` before the task. Persistent repeats a work and verification loop, with no preset pass count. Each pending check asks the model to continue with `submit_review` if the goal is unfinished, or request `final_review` once the entire goal is complete. The closing assignment can reopen work if it uncovers a gap. A reported blocker or pause returns a troubleshooting assignment on the same pass rather than ending the run.
+
+The model must still follow the instructions and call the tool. Host limits, interruptions and user cancellation can end the conversation. The tracker shows check-ins, not proof of actual work completion.
 
 ## Dashboard
 
@@ -89,13 +96,13 @@ These show the activity list and the expanded mode guide before Ultra and the li
 - **Research** follows leads and checks the evidence against independent sources and competing explanations.
 - **Debugging** compares possible causes, reproduces the issue and checks for regressions.
 - **Planning, review and general work** examine alternatives and failure scenarios.
-- The **reference checker** looks up public DOI, PubMed and GitHub metadata.
+- The **reference checker** looks up public DOI, PubMed and GitHub metadata, including legacy DOIs with reserved characters. Use percent encoding for reserved characters in DOI resolver URLs.
 - The **private workspace** lets the agent save text and code across chats on request. You can edit those files and export a ZIP from the dashboard.
 - **Recent activity** lists up to ten runs. To recover an interrupted run, select RECURSE in the original chat and send the resume prompt from its entry within 24 hours.
 
 ## What a full progress bar means
 
-The model does the first pass before it calls `start_review`. Each pending reply gives one assignment and asks the model to call `submit_review` with only a run ID and ticket. The model decides whether to call again. The final reply asks the model to finish the last assignment and answer directly.
+The model does the first pass before it calls `start_review`. New tool schemas include a model-generated, random start key so retrying a lost start response with the same arguments recovers the original run. Older cached schemas lack the key. Open a fresh chat to obtain the current schema. Each pending reply gives one assignment and asks the model to call `submit_review` with only a run ID and ticket. The model decides whether to call again. Fixed depths end with the final assignment. Persistent ends its tracked work with a closing assignment that can reopen the loop.
 
 A full bar such as 7/7 confirms delivery of the final prompt. RECURSE cannot independently verify the work, force another call, change the underlying model or increase its usage allowance.
 
@@ -103,6 +110,6 @@ Review calls store depth, workflow, identifiers, timestamps and diagnostics. Pro
 
 ## Public preview
 
-Version **2.3.1** is a public source preview under the [MIT license](LICENSE) with upstream notices retained. Existing installations can [update their own Site](docs/SETUP.md#update-or-uninstall) without changing the database schema. Fresh-account setup across clients still needs validation. Keep the Site private and the local development server on loopback.
+Version **2.4.2** is a public source preview under the [MIT license](LICENSE) with upstream notices retained. Existing installations can [update their own Site](docs/SETUP.md#update-or-uninstall) without changing the database schema. Fresh-account setup across clients still needs validation. Keep the Site private and the local development server on loopback.
 
 [Setup and troubleshooting](docs/SETUP.md) · [Development](docs/DEVELOPMENT.md) · [Release notes](docs/RELEASE-NOTES.md) · [Release checklist](docs/RELEASE-CHECKLIST.md)

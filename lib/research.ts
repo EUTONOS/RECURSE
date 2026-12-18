@@ -33,16 +33,28 @@ export const researchTools = [{
 }]
 
 function doi(value: unknown) {
-  if (typeof value !== 'string' || value.length > maxLength || !/^10\.\d{4,9}\/[-._;()/:a-z0-9]+$/i.test(value)) return
+  if (typeof value !== 'string' || value.length > maxLength || !/^10\.\d{4,9}\/[-._;()/:a-z0-9+<>#?@&=]+$/i.test(value)) return
   if (value.split('/').some(part => !part || part === '.' || part === '..')) return
   return value.toLowerCase()
 }
 
+// Encode path components, retaining the DOI's slash separators. The validator
+// rejects empty/dot segments and percent escapes after decoding.
+const doiPath = (value: string) => value.split('/').map(encodeURIComponent).join('/')
+
 // Match the entire original string before URL normalization. No user URL is ever fetched.
 function parseReference(input: unknown): Reference {
   if (typeof input !== 'string' || input.length > maxLength || /[^!-~]/.test(input)) throw new Error(usage)
-  const paper = doi(input.replace(/^(doi:|https:\/\/doi\.org\/)/i, ''))
-  if (paper) return { provider: 'Crossref', id: paper, url: 'https://doi.org/' + paper }
+  // Decode only exact resolver URLs, once. A literal query or fragment in a
+  // URL is ambiguous and forbidden; in a raw DOI these characters are data.
+  let candidate = input.replace(/^doi:/i, '')
+  if (/^https:\/\/doi\.org\//i.test(input)) {
+    const path = input.slice('https://doi.org/'.length)
+    if (/[?#]/.test(path)) throw new Error(usage)
+    try { candidate = decodeURIComponent(path) } catch { throw new Error(usage) }
+  }
+  const paper = doi(candidate)
+  if (paper) return { provider: 'Crossref', id: paper, url: 'https://doi.org/' + doiPath(paper) }
   const pmid = /^(?:pmid:|https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/)([1-9]\d{0,8})\/?$/i.exec(input)?.[1]
   if (pmid) return { provider: 'PubMed', id: pmid, url: 'https://pubmed.ncbi.nlm.nih.gov/' + pmid + '/' }
   const match = /^(?:github:|https:\/\/github\.com\/)([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9._-]{1,100})(?:\/releases(?:\/latest)?)?\/?$/i.exec(input)
@@ -186,7 +198,7 @@ async function lookup(refs: Reference[], results: Map<string, Metadata>, signal:
     if (provider === 'Crossref' && index === 5 && Date.now() - started < 1000)
       await new Promise(resolve => setTimeout(resolve, 1000 - (Date.now() - started)))
     if (signal.aborted) return
-    const data = await load(provider === 'Crossref' ? 'https://api.crossref.org/works/' + ref.id
+    const data = await load(provider === 'Crossref' ? 'https://api.crossref.org/works/' + doiPath(ref.id)
       : 'https://api.github.com/repos/' + ref.id + '/releases/latest', signal)
     if (data === 'rate_limited') {
       for (const item of refs.slice(index)) results.set(item.url, { status: data })

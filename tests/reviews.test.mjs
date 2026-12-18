@@ -27,7 +27,7 @@ function connect(db,owner='person1',time=10000){
 test('discovery, tool descriptions and session isolation',async()=>{
  const db=storage(), u=connect(db),v=connect(db,'person2'), anon=connect(db,'')
  assert.deepEqual((await u.rpc('server/discover')).supportedVersions,['2026-07-28'])
- assert.deepEqual((await u.rpc('tools/list')).tools.map(t=>t.name).sort(),['start_review','submit_review','workspace_list','workspace_read','workspace_write','workspace_create','check_references'].sort())
+ assert.deepEqual((await u.rpc('tools/list')).tools.map(t=>t.name).sort(),['start_review','submit_review','final_review','workspace_list','workspace_read','workspace_write','workspace_create','check_references'].sort())
  assert.ok((await u.rpc('initialize')).capabilities.tools)
  const r=await u.invoke('start_review',start)
  assert.match(await v.error('submit_review',pass(r,1)),/not found/)
@@ -98,8 +98,8 @@ test('discovery requests only command and sequencing metadata',async()=>{
  const {tools}=await connect(storage()).rpc('tools/list')
  const [start,submit]=tools
  assert.equal(start.name,'start_review')
- assert.deepEqual(Object.keys(start.inputSchema.properties),['mode','lane'])
- assert.deepEqual(start.inputSchema.required,['mode','lane'])
+ assert.deepEqual(Object.keys(start.inputSchema.properties),['mode','lane','start_key'])
+ assert.deepEqual(start.inputSchema.required,['mode','lane','start_key'])
  assert.match(start.description,/selected.*@/)
  assert.equal(submit.name,'submit_review')
  assert.deepEqual(Object.keys(submit.inputSchema.properties).sort(),['action','command','run_id','ticket'])
@@ -116,7 +116,7 @@ test('picker messages copy only the task or leading mode and disambiguate common
 
 test('selected plugin supports automatic and fixed depths across all lanes, including recovery',async()=>{
  const schema=(await connect(storage()).rpc('tools/list')).tools[0].inputSchema.properties
- assert.deepEqual(schema.mode.enum,['med','high','xhigh','pro','auto_med','auto_high','auto_xhigh','auto_pro','ultra'])
+ assert.deepEqual(schema.mode.enum,['med','high','xhigh','pro','auto_med','auto_high','auto_xhigh','auto_pro','ultra','per','pers','persistent','persistence'])
  for(const lane of schema.lane.enum)for(const [i,mode] of schema.mode.enum.slice(0,8).entries()){
    const u=connect(storage()),total=i%4+2
    let row=await u.invoke('start_review',{lane,mode})
@@ -203,7 +203,7 @@ test('dashboard-only diagnostics count retries, bad tickets, conflicting actions
  const late=connect(db,'person1',70000000)
  assert.deepEqual(await late.submit({action:'resume',command:'resume',run_id:start.run_id}),step)
  const [row]=await (await late.log()).json()
- assert.equal(row.diagnostics.version,'2.3.1')
+ assert.equal(row.diagnostics.version,'2.4.2')
  assert.equal(row.diagnostics.automatic,false)
  for(const key of ['retry','missing','conflict','stale','resume'])assert.equal(row.diagnostics[key],1)
  assert.equal(row.diagnostics.last,'resume')
@@ -516,13 +516,13 @@ test('the discovery and first-call instructions run before registration',async()
  assert.match(start.description,/without editing yet/)
  assert.match(start.description,/thought experiment/)
  assert.match(submit.description,/every question/)
- assert.deepEqual(start.inputSchema.required,['mode','lane'])
+ assert.deepEqual(start.inputSchema.required,['mode','lane','start_key'])
 })
 
 test('all 54 explicit and Auto combinations send the correct question ranges over MCP and recover the same instruction',async()=>{
  const schema=(await connect(storage()).rpc('tools/list')).tools[0].inputSchema.properties
  let cases=0,delivered=0
- for(const lane of schema.lane.enum)for(const mode of schema.mode.enum){
+ for(const lane of schema.lane.enum)for(const mode of schema.mode.enum.slice(0,9)){
   const u=connect(storage())
   const expected=mode==='ultra'?'4–15':mode.endsWith('pro')?'3–10':'2–5'
   let r=await u.invoke('start_review',{mode,lane})
@@ -582,4 +582,280 @@ test('tracker persists when history ages out and resets on the next start, even 
  const after=await (await later.log('dashboard')).json()
  assert.equal(after.runs[0].id,first.run_id)
  assert.equal(after.pinned,null)
+})
+
+import {activityProgress,runTimeline} from '../lib/activity.ts'
+import {reviewStages,lanes} from '../lib/review-lanes.ts'
+const aliases=['per','pers','persistent','persistence']
+const continuing='After this check, if the task or goal is not complete, call submit_review exactly once with run_id and ticket above. Wait for its response.'
+const closing='If the goal or task is complete, call final_review exactly once with run_id and ticket above. Wait for its response.'
+const persistentStart={mode:'persistent',lane:'coding'}
+const recover=r=>({action:'resume',command:'resume',run_id:r.run_id})
+
+test('Persistent activation is explicit and uses two minimal calls across all four aliases and six workflows',async()=>{
+ const u=connect(storage())
+ const list=(await u.rpc('tools/list')).tools
+ const final=list.find(t=>t.name==='final_review')
+ assert.deepEqual(final.inputSchema.required,['run_id','ticket'])
+ assert.deepEqual(Object.keys(final.inputSchema.properties),['run_id','ticket'])
+ assert.equal(final.inputSchema.additionalProperties,false)
+ assert.equal(afterSelection(6,'Fix it').prompt,'persistent Fix it')
+ for(const mode of aliases){
+  assert.ok(list[0].inputSchema.properties.mode.enum.includes(mode))
+  assert.equal(afterSelection(0,mode.toUpperCase()+' task').prompt,'auto '+mode.toUpperCase()+' task')
+  for(const lane of lanes){
+   const r=await u.invoke('start_review',{mode,lane})
+   assert.equal(r.mode,'persistent')
+   assert.equal(r.next_pass,2)
+   assert.equal(r.passes_required,null)
+   assert.equal(r.status,'pending')
+   assert.match(r.assignment,/3–10/)
+   assert.match(r.assignment,/original goal/)
+   assert.equal(r.next,continuing+' '+closing)
+   const advanced=await u.submit(pass(r))
+   assert.equal(advanced.next,r.next)
+   assert.notEqual(advanced.ticket,r.ticket)
+   const check=await u.invoke('final_review',pass(advanced))
+   assert.ok(check.assignment.includes(reviewStages(lane,5)[4].detail))
+   assert.equal(check.status,'final')
+   assert.match(check.next,/submit_review.*Otherwise give/)
+   assert.equal(check.run_id,r.run_id)
+  }
+ }
+ for(const task of ['personal choice','Perform an audit','perspective','persistentStorage','persistenceLayer']){
+  assert.equal(afterSelection(0,task).prompt,task)
+  await u.error('start_review',{...persistentStart,mode:task.split(' ')[0]})
+ }
+ await u.error('start_review',{...persistentStart,mode:'auto_persistent'})
+})
+
+test('Persistent has no fixed limit, survives timing rollover and can repair a failed closing check',async()=>{
+ const db=storage(),at=n=>connect(db,'person1',10000+n*1000)
+ let r=await at(0).invoke('start_review',persistentStart)
+ for(let n=1;n<=140;n++){
+  r=await at(n).submit(pass(r))
+  assert.equal(r.next_pass,n+2)
+  assert.equal(r.status,'pending')
+  assert.equal(r.next,continuing+' '+closing)
+ }
+ const first=await at(141).invoke('final_review',pass(r))
+ assert.deepEqual(await at(142).invoke('final_review',pass(r)),first)
+ assert.deepEqual(await at(142).submit(recover(r)),first)
+ assert.deepEqual(await (await at(142).log('usage')).json(),{runs:1,reached:1,topMode:'Persistent',averageMs:141000})
+ await at(142).error('final_review',pass(first))
+ const repair=await at(143).submit(pass(first))
+ assert.deepEqual(await at(144).submit(pass(first)),repair)
+ assert.deepEqual(await at(144).submit(recover(first)),repair)
+ assert.equal(repair.run_id,first.run_id)
+ assert.match(repair.assignment,/gap found in the closing review/)
+ assert.equal(repair.status,'pending')
+ assert.equal(repair.next_pass,144)
+ assert.equal((await (await at(144).log('usage')).json()).reached,0)
+ const [row]=await (await at(144).log()).json()
+ assert.equal(row.step,143)
+ assert.equal(row.checkpoints.length,128)
+ assert.deepEqual(row.closingPasses,[143])
+ assert.equal(activityProgress(row).total,null)
+ const time=runTimeline(row,154000)
+ assert.equal(time.startIndex,137)
+ assert.equal(time.elapsed,144000)
+ assert.deepEqual(time.passes.map(p=>p.ms),[1000,1000,1000,1000,1000,2000,1000])
+ assert.equal(time.passes.at(-1).state,'active')
+ const last=await at(145).invoke('final_review',pass(repair))
+ assert.equal(last.status,'final')
+ const end=(await (await at(146).log('dashboard')).json()).runs[0]
+ assert.equal(runTimeline(end,999999).elapsed,145000)
+ assert.equal(runTimeline(end,999999).passes.at(-1).state,'sent')
+ assert.doesNotMatch(JSON.stringify(end),/ticket|token|fingerprint|owner/)
+})
+
+test('Persistent prevents false exits, conflicting retries, stale tickets, extra payloads and cross-run advances',async()=>{
+ const db=storage(),u=connect(db),v=connect(db,'another')
+ const r=await u.invoke('start_review',persistentStart)
+ for(const action of ['stop','complete','final','cancel'])await u.error('submit_review',{...pass(r),action})
+ await u.error('submit_review',{...pass(r),finding:'private'})
+ await u.error('submit_review',{...recover(r),finding:'private'})
+ await u.error('final_review',{...pass(r),finding:'private'})
+ await u.error('final_review',{...pass(r),action:'resume',command:'resume'})
+ await v.error('final_review',pass(r))
+ await u.error('final_review',{run_id:r.run_id})
+ const fixed=await u.invoke('start_review',{...persistentStart,mode:'pro'})
+ await u.error('final_review',pass(fixed))
+ await u.error('final_review',{...pass(r),ticket:fixed.ticket})
+ assert.deepEqual(await u.submit(recover(r)),r)
+ const advanced=await u.submit(pass(r))
+ assert.match(await u.error('final_review',pass(r)),/different action/)
+ const final=await u.invoke('final_review',pass(advanced))
+ assert.match(await u.error('submit_review',pass(advanced)),/different action/)
+ await u.error('submit_review',pass(r))
+ assert.deepEqual(await u.submit(recover(r)),final)
+ assert.doesNotMatch(JSON.stringify(db.sql.prepare('SELECT * FROM reviews').all()),/private/)
+ const later=connect(db,'person1',10000+86400000)
+ assert.equal((await later.submit(recover(final))).status,'expired')
+ await later.error('submit_review',pass(final))
+ await later.error('final_review',pass(advanced))
+})
+
+test('Persistent serializes simultaneous continue and completion decisions without counting a second pass',async()=>{
+ for(const first of ['submit_review','final_review']){
+  const u=connect(storage()),r=await u.invoke('start_review',persistentStart)
+  const second=first==='submit_review'?'final_review':'submit_review'
+  const replies=await Promise.all([first,second].map(name=>u.rpc('tools/call',{name,arguments:pass(r)})))
+  assert.equal(replies.filter(result=>result.isError).length,1)
+  const row=(await (await u.log()).json())[0]
+  assert.equal(row.step,2)
+  assert.equal(row.checkpoints.length,2)
+  assert.equal(row.state,replies.find(result=>!result.isError).structuredContent.status)
+ }
+})
+
+test('Persistent blocker and pause reports return a recoverable assignment on the current pass',async()=>{
+ for(const action of ['blocked','pause','paused']){
+  const db=storage(),at=ms=>connect(db,'person1',10000+ms)
+  const spec=(await at(0).rpc('tools/list')).tools.find(t=>t.name==='submit_review')
+  assert.ok(spec.inputSchema.properties.action.enum.includes(action))
+  const r=await at(0).invoke('start_review',persistentStart)
+  const report={...pass(r),action}
+  const raw=await at(1000).rpc('tools/call',{name:'submit_review',arguments:report})
+  assert.ok(!raw.isError)
+  const fix=raw.structuredContent
+  assert.deepEqual(JSON.parse(raw.content[0].text),fix)
+  assert.equal(fix.status,'pending')
+  assert.equal(fix.run_id,r.run_id)
+  assert.equal(fix.next_pass,r.next_pass)
+  assert.equal(fix.passes_recorded,r.passes_recorded)
+  assert.notEqual(fix.ticket,r.ticket)
+  assert.match(fix.assignment,/Research and understand.*cause.*fix or workaround.*Retry.*verify.*different approach/)
+  assert.match(fix.next,/only after you have verified the fix.*Omit the action field/)
+  assert.ok(fix.next.endsWith(continuing+' '+closing))
+  assert.deepEqual(await at(2000).submit(report),fix)
+  assert.deepEqual(await at(3000).submit({...pass(fix),action:'blocked'}),fix)
+  assert.deepEqual(await at(4000).submit(recover(r)),fix)
+  const row=(await (await at(5000).log('dashboard')).json()).runs[0]
+  assert.equal(row.state,'pending')
+  assert.equal(activityProgress(row).status,'Troubleshooting prompt sent')
+  assert.equal(row.updated,10000)
+  assert.deepEqual(row.checkpoints,[10000])
+  assert.deepEqual(runTimeline(row,15000).passes.at(-1),{state:'active',ms:5000})
+  assert.match(await at(5000).error('submit_review',pass(r)),/different action/)
+  assert.match(await at(5000).error('final_review',pass(r)),/different action/)
+  const next=await at(6000).submit(pass(fix))
+  assert.equal(next.next_pass,r.next_pass+1)
+  assert.equal(next.next,r.next)
+  assert.equal(next.assignment,r.assignment)
+  assert.match(await at(7000).error('submit_review',{...pass(fix),action}),/different action/)
+  const [done]=await (await at(7000).log()).json()
+  assert.deepEqual(done.checkpoints,[10000,16000])
+  assert.equal(done.recovering,undefined)
+  assert.equal(activityProgress(done).status,'Awaiting check-in')
+ }
+})
+
+test('An obstacle during the closing review reopens work until the verified fix is checked in',async()=>{
+ const u=connect(storage())
+ const r=await u.invoke('start_review',persistentStart)
+ const check=await u.invoke('final_review',pass(r))
+ const fix=await u.submit({...pass(check),action:'paused'})
+ assert.equal(fix.status,'pending')
+ assert.equal(fix.next_pass,check.next_pass)
+ assert.equal((await (await u.log('usage')).json()).reached,0)
+ assert.deepEqual(await u.submit(recover(check)),fix)
+ const final=await u.invoke('final_review',pass(fix))
+ assert.equal(final.status,'final')
+ assert.equal(final.assignment,check.assignment)
+ assert.equal(final.passes_recorded,check.passes_recorded+1)
+ assert.deepEqual(await u.invoke('final_review',pass(fix)),final)
+ assert.equal((await (await u.log('usage')).json()).reached,1)
+ const [row]=await (await u.log()).json()
+ assert.equal(row.recovering,undefined)
+ assert.equal(row.checkpoints.length,3)
+ assert.deepEqual(row.closingPasses,[])
+})
+
+test('Troubleshooting preserves ownership, input restrictions, original expiry and fixed review behavior',async()=>{
+ const db=storage(),u=connect(db)
+ const r=await u.invoke('start_review',persistentStart)
+ const report={...pass(r),action:'blocked'}
+ await connect(db,'other').error('submit_review',report)
+ await u.error('submit_review',{...report,reason:'private details'})
+ await u.error('submit_review',{run_id:r.run_id,action:'paused'})
+ await u.error('final_review',report)
+ assert.deepEqual(await u.submit(recover(r)),r)
+ const fix=await connect(db,'person1',10000+86400000-1).submit(report)
+ const late=connect(db,'person1',10000+86400000)
+ assert.equal((await late.submit(recover(r))).status,'expired')
+ await late.error('submit_review',{...pass(fix),action:'pause'})
+ await late.error('submit_review',pass(fix))
+ const [expired]=await (await late.log()).json()
+ assert.equal(expired.state,'expired')
+ assert.equal(expired.recovering,undefined)
+ const normal=await u.invoke('start_review',{mode:'pro',lane:'coding'})
+ for(const action of ['pause','paused'])await u.error('submit_review',{...pass(normal),action})
+ assert.equal((await u.submit({...pass(normal),action:'blocked'})).status,'blocked')
+ assert.doesNotMatch(JSON.stringify(db.sql.prepare('SELECT * FROM reviews').all()),/private details/)
+})
+
+test('A simultaneous obstacle and progress report cannot both use the same ticket',async()=>{
+ for(const name of ['submit_review','final_review'])for(const reportFirst of [true,false]){
+  const u=connect(storage()),r=await u.invoke('start_review',persistentStart)
+  const actions=[{name:'submit_review',arguments:{...pass(r),action:'blocked'}},{name,arguments:pass(r)}]
+  if(!reportFirst)actions.reverse()
+  const replies=await Promise.all(actions.map(args=>u.rpc('tools/call',args)))
+  assert.equal(replies.filter(x=>x.isError).length,1)
+  const winner=replies.find(x=>!x.isError).structuredContent
+  const [row]=await (await u.log()).json()
+  assert.equal(row.step,row.recovering?1:2)
+  assert.equal(row.step,winner.passes_recorded)
+  assert.equal(row.checkpoints.length,row.step)
+  assert.deepEqual(await u.submit(recover(r)),winner)
+ }
+})
+
+test('keyed starts survive concurrent duplicates and return current progress on delayed retries',async()=>{
+ const db=storage(),u=connect(db),key=crypto.randomUUID().replaceAll('-','')
+ const args={mode:'persistent',lane:'review',start_key:key}
+ const schema=(await u.rpc('tools/list')).tools[0].inputSchema
+ assert.ok(schema.required.includes('start_key'))
+ const [a,b]=await Promise.all([u.invoke('start_review',args),u.invoke('start_review',args)])
+ assert.deepEqual(a,b)
+ assert.equal((await (await u.log()).json()).length,1)
+ const advanced=await u.submit(pass(a))
+ const later=connect(db,'person1',15000)
+ assert.deepEqual(await later.invoke('start_review',{...args,mode:'per',start_key:key.toUpperCase()}),advanced)
+ const [row]=await (await later.log()).json()
+ assert.equal(row.updated,10000)
+ assert.equal(row.step,2)
+ assert.equal(row.diagnostics.retry,2)
+ assert.doesNotMatch(JSON.stringify(row),new RegExp(key,'i'))
+ assert.equal(row.id,a.run_id)
+ const other=await connect(db,'person2').invoke('start_review',args)
+ assert.notEqual(other.run_id,a.run_id)
+ const distinct=await later.invoke('start_review',{...args,start_key:crypto.randomUUID().replaceAll('-','')})
+ assert.notEqual(distinct.run_id,a.run_id)
+ const final=await later.invoke('final_review',pass(advanced))
+ assert.deepEqual(await later.invoke('start_review',args),final)
+ assert.match(await u.error('start_review',{...args,lane:'general'}),/different review/)
+ assert.match(await u.error('start_review',{...args,mode:'pro'}),/different review/)
+})
+
+test('keyed starts recover a committed lost acknowledgement and leave expiry unchanged',async()=>{
+ const db=storage(),args={mode:'auto_pro',lane:'coding',start_key:'a'.repeat(32)}
+ const lost={...db,batch:async qs=>{await db.batch(qs);throw new Error('Lost acknowledgement')}}
+ assert.match(await connect(lost).error('start_review',args),/exact same mode, lane and start_key/)
+ const u=connect(db,'person1',11000),r=await u.invoke('start_review',args)
+ const [row]=await (await u.log()).json()
+ assert.equal(row.id,r.run_id)
+ assert.equal(row.updated,10000)
+ assert.equal(row.step,1)
+ assert.equal(row.diagnostics.retry,1)
+ assert.match(await u.error('start_review',{...args,mode:'pro'}),/different review/)
+ const late=connect(db,'person1',10000+86400000)
+ const expired=await late.invoke('start_review',args)
+ assert.equal(expired.run_id,r.run_id)
+ assert.equal(expired.status,'expired')
+ assert.equal(expired.ticket,undefined)
+ assert.equal((await (await late.log()).json()).length,1)
+ for(const start_key of ['','not a key','0'.repeat(31),'z'.repeat(32),null,true,{},'0'.repeat(33),'0'.repeat(32)+'\n'])
+  await u.error('start_review',{...args,start_key})
+ assert.equal((await (await u.log()).json()).length,1)
 })

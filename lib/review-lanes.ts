@@ -31,7 +31,7 @@ const baseline:Record<Lane,Stage>={
 }
 
 // Included before start_review, which records pass 1 and returns pass 2.
-export const firstPassGuide='Before calling, choose the requested mode and workflow. In pass 1 generate questions internally ('+rangeGuide+', Auto follows its chosen mode). Investigate every question, including follow-ups. Choose depth per question. Gather initial evidence, inspect code and design options without editing yet, reproduce bugs, inspect review material, map planning constraints or make a draft as appropriate. For each material finding, predict the outcome, vary one assumption in a thought experiment and check against available evidence. Separate predictions from observations. Account for every question before advancing.'
+export const firstPassGuide='Before calling, choose the requested mode and workflow. In pass 1 generate questions internally ('+rangeGuide+', Persistent uses PRO breadth, Auto follows its chosen mode). Investigate every question, including follow-ups. Choose depth per question. Gather initial evidence, inspect code and design options without editing yet, reproduce bugs, inspect review material, map planning constraints or make a draft as appropriate. For each material finding, predict the outcome, vary one assumption in a thought experiment and check against available evidence. Separate predictions from observations. Account for every question before advancing.'
 
 const work:Record<Exclude<Lane,'coding'>,Stage[]>={
   research:[
@@ -129,4 +129,53 @@ export function assignmentFor(lane:Lane,total:number,nextPass:number,ultra=false
     'Account for every question with a supported result or a specific gap after attempting the check.',
     final?'Reconcile with the original request. Report material gaps and decisive checks in the requested format.':''
   ].filter(Boolean).join(' ')
+}
+
+// Persistent has no pass budget. The same two choices apply after every work
+// assignment. A closing check that uncovers a gap can return to the same run.
+export const persistentNext='After this check, if the task or goal is not complete, call submit_review exactly once with run_id and ticket above. Wait for its response. If the goal or task is complete, call final_review exactly once with run_id and ticket above. Wait for its response.'
+export const persistentRecovery={
+  assignment:[
+    'Research and understand the blocker or reason for the pause. Use the available evidence, tests, logs or documentation to identify the cause.',
+    'Apply an authorized fix or workaround. Retry the interrupted step and verify the result against the original goal.',
+    'If it still fails, use what you learned to try a different approach. Respect permissions and user stop requests.'
+  ].join(' '),
+  next:'Check back in only after you have verified the fix. Omit the action field on your next call. '+persistentNext
+}
+export const closingNext='If this closing check reveals unfinished work, call submit_review exactly once with run_id and ticket above. Wait for its response. Otherwise give the user the verified result and any material limitations directly. Do not call final_review again for this check.'
+
+const advance:Record<Lane,string>={
+  coding:'Inspect the current code and diff. Before editing, compare viable designs. Implement the next missing behavior and exercise it with a focused test. For a failure, trace the cause, fix it and rerun the check. Check integration and regressions before declaring completion.',
+  debugging:'Reproduce the remaining failure or narrow it with a discriminating test. Compare causes, make the authorized fix and rerun the failing case and related checks.',
+  research:'Pursue the most consequential unanswered question with fresh evidence. Trace leads, test a competing explanation and reconcile contradictions. Assess coverage of the requested questions, not every possible tangent.',
+  review:'Inspect the least-tested requirement or remaining concern. Try to reproduce it, check counterexamples, and separate confirmed findings from uncertainty. Only edit when asked.',
+  planning:'Resolve the next missing decision, dependency or failure case. Walk through the plan against the constraints and refine it until it answers the requested decisions.',
+  general:'Complete the next missing part of the deliverable. Exercise a concrete example and an edge case, compare with the request and correct any mismatch.'
+}
+
+export function persistentStages(lane:Lane){
+  return [
+    baseline[lane],
+    stage('Continue the work',advance[lane]),
+    stage('Check completion','Compare the result with the original goal. If anything remains, keep working. Otherwise request the closing review.'),
+    stage('Closing review',reviewStages(lane,5)[4].detail+' Return to the work if this check finds a gap.')
+  ]
+}
+
+export function persistentAssignment(lane:Lane,closing:boolean,repair=false){
+  const scope='Respect the user’s scope, permissions and stop requests.'
+  if(closing){
+    const pro=reviewStages(lane,5)[4]
+    return [
+      'Closing review. '+pro.title+'.',pro.detail,
+      'Challenge the claim that the entire original goal is complete. Compare the actual deliverable with each requirement, including delivery and verification. Try a realistic failure case. Check the results of any corrections. A proposed step, an untested assumption or a failed required check cannot count as completion.',
+      'Distinguish actual evidence from predictions. Never claim an unperformed check.',scope
+    ].join(' ')
+  }
+  return [
+    repair?'Resolve the gap found in the closing review and verify the correction.':'Recheck the original goal against the actual work so far. Choose the most important unfinished part and do it now.',
+    advance[lane],
+    'Generate '+questionRange(5)+' relevant questions internally. Investigate every question at a useful depth. Run a thought experiment, vary one assumption and check predictions against evidence.',
+    'Build on prior results. If work stalls, investigate the cause, try an authorized fix or alternative and verify the result before checking in. Finish all requested parts and applicable checks before requesting final review. Do not repeat unchanged work or invent extra tasks.',scope
+  ].join(' ')
 }

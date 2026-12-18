@@ -33,11 +33,17 @@ function Timeline({run,offset,pausedAt,compact=false}:Timing&{compact?:boolean})
   const timer=setInterval(()=>{if(!document.hidden)setTick(Date.now())},1000)
   return ()=>clearInterval(timer)
  },[live])
- const {passes,elapsed}=runTimeline(run,pausedAt??Math.max(tick+offset,run.updated))
+ const time=runTimeline(run,pausedAt??Math.max(tick+offset,run.updated))
+ const {passes,elapsed}=time
+ const startIndex='startIndex' in time?time.startIndex:0
  const lane=isLane(run.lane)?run.lane:'general'
  const stages=total?reviewStages(lane,total,total===7):[]
  const current=stages[recorded]
- const label=run.state==='pending'&&current?'Pass '+(recorded+1)+' of '+total+' · '+current.title:status
+ const repeating=total===null
+ const gap=run.closingPasses?.includes(recorded)
+ const activeLabel=repeating?'Pass '+(recorded+1)+' · '+(run.recovering?status:gap?'Recheck the fix':'Working toward the goal')
+   :'Pass '+(recorded+1)+' of '+total+' · '+current?.title
+ const label=run.state==='pending'?activeLabel:status
  return <div className={'timeline'+(compact?' compact':'')+(pausedAt!==null?' paused':'')}>
   {!compact&&<div className="track-top">
    <div>
@@ -50,21 +56,23 @@ function Timeline({run,offset,pausedAt,compact=false}:Timing&{compact?:boolean})
    </div>}
   </div>}
   <div className="track-status" role="status">{live&&<i aria-hidden="true"/>}{label}{pausedAt!==null&&' · Refresh paused'}</div>
-  {total>0&&<ol className="pass-strip" aria-label="Pass timeline">
+  {passes.length>0&&<ol className="pass-strip" aria-label="Pass timeline">
    {passes.map(({state,ms},i)=>{
     const caption=state==='start'?'Start':state==='sent'?'Sent':ms!==null?clock(ms,state==='active',true):state==='expired'?'End':'—'
-    const title=['Pass '+(i+1),stages[i].title,state,ms!==null?caption:null].filter(Boolean).join(' · ')
-    return <li key={i} className={'pass-'+state} aria-current={state==='active'?'step':undefined} title={title} aria-label={title}>
+    const number=startIndex+i+1
+    const name=repeating?(state==='sent'?'Closing review':run.closingPasses?.includes(number)?'Closing review reopened':number===1?'Start':'Work'):stages[i].title
+    const title=['Pass '+number,name,state,ms!==null?caption:null].filter(Boolean).join(' · ')
+    return <li key={number} className={'pass-'+state} aria-current={state==='active'?'step':undefined} title={title} aria-label={title}>
      <div className="pass-bar">
       {(state==='start'||state==='recorded')&&<Check aria-hidden="true"/>}
       {state==='sent'&&<Send aria-hidden="true"/>}
-      <span>Pass </span>{i+1}
+      <span>Pass </span>{number}
      </div>
      <strong>{caption}</strong>
     </li>
    })}
   </ol>}
-  {!compact&&<p className="track-note">{run.state==='complete'?'Times between recorded check-ins.':total===2?'Medium sends its final prompt at the first check-in. No timed interval.':'Timing starts at the first check-in and stops when the final prompt is sent.'}</p>}
+  {!compact&&<p className="track-note">{repeating?<>{startIndex>0?'Latest seven passes. ':''}{run.state==='final'?'The closing check can send work back if it finds a gap.':'Persistent continues until the model requests a closing review.'}</>:run.state==='complete'?'Times between recorded check-ins.':total===2?'Medium sends its final prompt at the first check-in. No timed interval.':'Timing starts at the first check-in and stops when the final prompt is sent.'}</p>}
  </div>
 }
 

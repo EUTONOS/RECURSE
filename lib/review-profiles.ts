@@ -7,15 +7,18 @@ export function passCount(profile:unknown):number {
 }
 export const levels=['med','high','xhigh','pro']
 export const fixedLevels=[...levels,'ultra']
+export const persistentProfile='Persistent'
+export const persistentAliases=['per','pers','persistent','persistence']
+export const isPersistentMode=(mode:string)=>persistentAliases.includes(mode.toLowerCase())
 export const stages = ["Draft", "Challenge", "Verify", "Stress test", "Final audit"];
 
 // The picker is a ChatGPT control. Copy only the text to type after selection.
 // Explicit auto disambiguates tasks such as "High school admissions".
-const reserved=/^(auto|medium|med|high|xhigh|extra|pro|ultra|resume)(?=$|[\s:,–—]|-\s)/i
+const reserved=/^(auto|medium|med|high|xhigh|extra|pro|ultra|per|pers|persistent|persistence|resume)(?=$|[\s:,–—]|-\s)/i
 export function afterSelection(mode:number,input:string){
   const body=input.trim()
   if(mode===-2)return {command:'resume',prompt:/^[a-f0-9]{32}$/i.test(body)?'resume '+body:''}
-  const command=mode===0?(reserved.test(body)?'auto':''):fixedLevels[mode-1]
+  const command=mode===0?(reserved.test(body)?'auto':''):mode===fixedLevels.length+1?'persistent':fixedLevels[mode-1]
   return {command,prompt:body?[command,body].filter(Boolean).join(' '):''}
 }
 

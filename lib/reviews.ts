@@ -2,34 +2,46 @@ import { workspaceCall, workspaceRoute, workspaceTools } from './workspace.ts'
 import { researchCall, researchTools } from './research.ts'
 import { readBody, bodyErrorResponse, isJSON, sameOrigin, mcpOrigin, workspaceBodyLimit } from './request.ts'
 import { diagnostics, initialDiagnostics, note, release } from './diagnostics.ts'
-import { names, levels, passCount } from './review-profiles.ts';
+import { names, levels, passCount, persistentProfile, persistentAliases, isPersistentMode } from './review-profiles.ts';
 import type { UsageStats } from './activity.ts'
-import { lanes, isLane, laneFromKind, assignmentFor, firstPassGuide, rangeGuide } from './review-lanes.ts'
+import { lanes, isLane, laneFromKind, assignmentFor, firstPassGuide, rangeGuide, persistentNext, persistentRecovery, closingNext, persistentAssignment } from './review-lanes.ts'
 
 type Input = Record<string,unknown>
 type Run = {
   id:string; owner:string; profile:string; kind:string; step:number; state:string; token:string;
   prev:string; fingerprint:string; signal:string; started:number; updated:number; checkpoints:string;
 }
-const guidance='Only when @RECURSE is selected here, choose Auto or honor explicit depth. Ultra is explicit only. Every pass, including pass 1, generate questions ('+rangeGuide+'). Investigate all at your chosen depth. Simulate alternatives and verify findings. Do pass 1 before start_review. For pending, finish the assignment then submit_review with run_id and ticket. For final, complete it and answer directly. Resume uncertain runs in the original chat. Never restart them.'
+const guidance='Only when @RECURSE is selected here. Honor explicit depth. Ultra and Persistent are opt-in. Leading per/pers/persistent/persistence selects Persistent. Generate questions each pass ('+rangeGuide+', Persistent like PRO). Investigate all. Do pass 1 before start_review. After pending work call submit_review, or final_review when Persistent is complete. Follow the returned closing check. Resume uncertain runs in the original chat.'
 const version='2026-07-28'
 const ttl=24*60*60*1000
 const id=()=>crypto.randomUUID().replaceAll('-','')
+// Reuse the primary key for atomic, owner-scoped start retries without storing
+// caller-provided keys or changing the database schema.
+async function startId(owner:string,key:string){
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['RECURSE start v1',owner,key.toLowerCase()])))
+  return Array.from(new Uint8Array(digest).slice(0,16),b=>b.toString(16).padStart(2,'0')).join('')
+}
 const baseHints={readOnlyHint:false, destructiveHint:false,openWorldHint:false,idempotentHint:false}
 const field=(description:string,maxLength=1000,minLength=1)=>({type:'string',description,minLength,maxLength})
-const modes=[...levels,...levels.map(level=>'auto_'+level),'ultra']
+const modes=[...levels,...levels.map(level=>'auto_'+level),'ultra',...persistentAliases]
+const obstacleActions=['blocked','pause','paused']
 export const tools=[
   {name:'start_review',title:'Start RECURSE',
-    description:'Use once when the user selected RECURSE with @ on this message. Never start from ordinary text or prior messages alone. '+firstPassGuide+' Then call this tool with mode and lane only. For pending, complete the assignment then call submit_review. For final, complete it and answer directly. Use submit_review for explicit resume.',
-    inputSchema:{type:'object',additionalProperties:false,required:['mode','lane'],properties:{
-      mode:{type:'string',enum:modes,description:'Read an intentional leading depth word after @ selection, ignoring case: med/medium = med (2), high (3), xhigh/extra/extra high = xhigh (4), pro (5), ultra (7, widest exploration plus falsification and reconciliation); match extra high first. Ultra is explicit only. Otherwise (including explicit auto), choose auto_med for routine, auto_high for multi-step, auto_xhigh for difficult, auto_pro for complex high-uncertainty work. Treat the remaining text as the task; explicit auto preserves a task beginning with a depth word. Never override explicit depth.'},
-      lane:{type:'string',enum:lanes,description:'Choose by primary outcome. Use coding for requested implementation, debugging for a malfunction, review for an audit, planning for a plan, research for evidence gathering, general for other tasks.'}
+    description:'Use once when the user selected RECURSE with @ on this message. '+firstPassGuide+' Call with mode, lane and a fresh random start_key. Retry an uncertain start using the identical arguments. Do the returned work. After pending, call submit_review to continue or final_review if Persistent is complete. Follow the final check. Use submit_review for explicit resume.',
+    inputSchema:{type:'object',additionalProperties:false,required:['mode','lane','start_key'],properties:{
+      mode:{type:'string',enum:modes,description:'Read an intentional leading depth word after @ selection, ignoring case: med/medium = med (2), high (3), xhigh/extra/extra high = xhigh (4), pro (5), ultra (7, widest exploration plus falsification and reconciliation); match extra high first. Leading per, pers, persistent or persistence = persistent (no fixed count). Match whole words only. Ultra and Persistent are explicit only. Otherwise (including explicit auto), choose auto_med for routine, auto_high for multi-step, auto_xhigh for difficult, auto_pro for complex high-uncertainty work. Treat the remaining text as the task; explicit auto preserves a task beginning with a depth word. Never override explicit depth.'},
+      lane:{type:'string',enum:lanes,description:'Choose by primary outcome. Use coding for requested implementation, debugging for a malfunction, review for an audit, planning for a plan, research for evidence gathering, general for other tasks.'},
+      start_key:{type:'string',minLength:32,maxLength:32,pattern:'^[a-fA-F0-9]{32}$',description:'Generate a new random 32-character hexadecimal key internally for each new run. Reuse the exact key only to recover an uncertain start; no user content.'}
     }},annotations:baseHints},
-  {name:'submit_review',title:'Continue RECURSE',description:'After each pending assignment, check every question has a result or specific gap, then send only run_id and ticket. Wait for the next pass. On final, do the pass and answer directly. For an explicit resume request send action resume, command resume and run_id.',
+  {name:'submit_review',title:'Continue RECURSE',description:'After each check, ensure every question has a result or specific gap. Send only run_id and ticket to continue pending work. For fixed depths follow the returned next step. In Persistent, continue unfinished work, including gaps found during closing review. A blocker or pause report triggers troubleshooting on the same pass. Use final_review only when the entire Persistent goal is complete. For an explicit resume request send action resume, command resume and run_id.',
     inputSchema:{type:'object',additionalProperties:false,required:['run_id'],properties:{
       run_id:field('Run ID from RECURSE.',32,32),ticket:field('Current ticket, omitted for resume.',32,32),
-      action:{type:'string',enum:['submit','resume','blocked'],description:'Defaults to submit. Resume reads progress. Blocked stops an unfinished run.'},
+      action:{type:'string',enum:['submit','resume',...obstacleActions],description:'Defaults to submit. Resume reads progress. In Persistent, blocked, pause and paused return instructions to resolve the obstacle on this pass. In fixed reviews only blocked can end the review early.'},
       command:field('Only on explicit recovery. Use resume.',24)
+    }},annotations:baseHints},
+  {name:'final_review',title:'Check completion',description:'Persistent only. When the whole task or goal is complete, call this once with the current run_id and ticket. Wait for the closing review. Perform it before answering. If it uncovers work, continue with submit_review using the new ticket. Otherwise answer directly.',
+    inputSchema:{type:'object',additionalProperties:false,required:['run_id','ticket'],properties:{
+      run_id:field('Current Persistent run ID.',32,32),ticket:field('Current ticket from the latest RECURSE assignment.',32,32)
     }},annotations:baseHints},
   ...researchTools, ...workspaceTools
 ]
@@ -41,15 +53,27 @@ function read(a:Input,k:string,min:number,max:number){
   if(typeof x!=='string'||x.trim().length<min||x.length>max)throw new ReviewError('Provide '+k+' ('+min+'–'+max+' characters).')
   return x.trim()
 }
-// Older runs wrapped the timestamps in an object. Ignore all other fields.
-function times(raw:string):number[]{
-  try {
-    const data=JSON.parse(raw)
-    const values=Array.isArray(data)?data:data?.times
-    return Array.isArray(values)?values.filter((value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=8640000000000000).slice(0,7):[]
-  } catch {return []}
+// Keep the pass counter independent of the bounded timeline. Legacy records
+// can contain other fields; only return valid times and closing pass numbers.
+const historySize=128
+function recordedHistory(r:Run){
+  const persistent=r.profile===persistentProfile
+  let data
+  try{data=JSON.parse(r.checkpoints)}catch{data=null}
+  const values=Array.isArray(data)?data:data?.times
+  const stamps:number[]=Array.isArray(values)?values.filter((value:unknown)=>typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=8640000000000000):[]
+  if(!persistent)return {checkpoints:stamps.slice(0,7)}
+  const checkpoints=stamps.slice(-historySize)
+  const closingPasses:number[]=Array.isArray(data?.closingPasses)?data.closingPasses.filter((n:number)=>Number.isSafeInteger(n)&&n>r.step-checkpoints.length&&n<=r.step).slice(-historySize):[]
+  return {checkpoints,closingPasses}
 }
-function progressPhase(r:Pick<Run,'step'|'state'>,total:number) {
+function progressPhase(r:Pick<Run,'profile'|'step'|'state'>,total:number) {
+  if(r.profile===persistentProfile){
+    if(!Number.isSafeInteger(r.step)||r.step<1)return 'unknown'
+    if(r.state==='recovering')return 'pending'
+    if(r.state==='pending'||r.state==='expired'||(r.state==='final'&&r.step>=2))return r.state
+    return 'unknown'
+  }
   // Do not promote malformed or unknown historical states to final.
   if(total<2||!Number.isInteger(r.step)||r.step<1||r.step>total)return 'unknown'
   if(r.state==='pending' && r.step===total-1)return 'final'
@@ -67,9 +91,16 @@ function outcome(r:Run,now:number) {
   const phase=progressPhase(r,n)
   const state=(phase==='pending'||phase==='final') && now-r.updated>=ttl?'expired':phase
   const lane=laneFromKind(r.kind)
-  const receipt={run_id:r.id,status:state,passes_recorded:r.step,passes_required:n,lane}
+  const persistent=r.profile===persistentProfile
+  const receipt={run_id:r.id,status:state,passes_recorded:r.step,passes_required:persistent?null:n,lane}
   const final=state==='final'
   if(!final && state!=='pending')return {...receipt,next:state==='complete'?'Give the refined answer in the requested format.':'Stop review calls. Give the best supported answer and disclose any remaining material gaps.'}
+  if(persistent){
+    if(r.state==='recovering')return {...receipt,mode:'persistent',ticket:r.token,next_pass:r.step+1,...persistentRecovery}
+    const repair=recordedHistory(r).closingPasses?.includes(r.step)
+    return {...receipt,mode:'persistent',ticket:r.token,next_pass:r.step+1,
+      assignment:persistentAssignment(lane,final,repair),next:final?closingNext:persistentNext}
+  }
   const assignment=assignmentFor(lane,n,r.step+1,r.profile==='Ultra')
   if(final)return {...receipt,status:'final',next_pass:n,assignment,next:'Answer the user directly after this check.'}
   return {...receipt,ticket:r.token,next_pass:r.step+1,assignment,
@@ -81,41 +112,66 @@ async function loadRun(db:D1Database,owner:string,run:string) {
   return r
 }
 async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
-  if(name!=='start_review'&&name!=='submit_review')throw new ReviewError('Unknown RECURSE tool.')
+  if(name!=='start_review'&&name!=='submit_review'&&name!=='final_review')throw new ReviewError('Unknown RECURSE tool.')
   if(name==='start_review'){
-    if(typeof a.mode!=='string'||!modes.includes(a.mode)||!isLane(a.lane)||Object.keys(a).some(k=>k!=='mode'&&k!=='lane'))
-      throw new ReviewError('Send only mode and lane. Choose an auto_ level when no depth was requested. No run started.')
+    const persistent=typeof a.mode==='string'&&isPersistentMode(a.mode)
+    if(typeof a.mode!=='string'||(!persistent&&!modes.includes(a.mode))||!isLane(a.lane)||Object.keys(a).some(k=>k!=='mode'&&k!=='lane'&&k!=='start_key'))
+      throw new ReviewError('Send only mode, lane and start_key. Choose an auto_ level when no depth was requested. No run started.')
+    // Accept older cached tool schemas without a key. New clients always send one.
+    if(a.start_key!==undefined&&(typeof a.start_key!=='string'||a.start_key.length!==32||!/^[a-f0-9]{32}$/i.test(a.start_key)))
+      throw new ReviewError('Provide a random 32-character hexadecimal start_key. No run started.')
     const lane=a.lane
     const auto=a.mode.startsWith('auto_')
     const idx=a.mode==='ultra'?4:levels.indexOf(a.mode.replace(/^auto_/,''))
-    const r:Run={id:id(),owner,profile:names[idx],kind:'lane:'+lane,step:1,state:idx===0?'final':'pending',token:id(),prev:'',fingerprint:'',signal:initialDiagnostics(auto),started:now,updated:now,checkpoints:JSON.stringify([now])}
+    const key=typeof a.start_key==='string'?a.start_key:undefined
+    const r:Run={id:key?await startId(owner,key):id(),owner,profile:persistent?persistentProfile:names[idx],kind:'lane:'+lane,step:1,state:idx===0?'final':'pending',token:id(),prev:'',fingerprint:'',signal:initialDiagnostics(auto),started:now,updated:now,checkpoints:JSON.stringify([now])}
     await db.batch([
-      db.prepare('DELETE FROM reviews WHERE owner=? AND updated<?').bind(owner,now-30*ttl),
-      db.prepare('INSERT INTO reviews (id,owner,profile,kind,step,state,token,prev,fingerprint,signal,started,updated,checkpoints) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(r.id,owner,r.profile,r.kind,1,r.state,r.token,'','',r.signal,now,now,r.checkpoints)
+      db.prepare('DELETE FROM reviews WHERE owner=? AND updated<? AND id<>?').bind(owner,now-30*ttl,r.id),
+      db.prepare('INSERT INTO reviews (id,owner,profile,kind,step,state,token,prev,fingerprint,signal,started,updated,checkpoints) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(r.id,owner,r.profile,r.kind,1,r.state,r.token,'','',r.signal,now,now,r.checkpoints)
     ])
-    return outcome(r,now)
+    // Return the winning row even if another request advanced it while this
+    // request was in flight. Never resend an obsolete ticket on a start retry.
+    const saved=await loadRun(db,owner,r.id)
+    if(saved.profile!==r.profile||saved.kind!==r.kind||diagnostics(saved.signal)?.automatic!==auto)
+      throw new ReviewError('Start key already belongs to a different review. Generate a fresh key only for a genuinely new run.')
+    if(saved.token!==r.token)await note(db,owner,r.id,'retry',now)
+    return outcome(saved,now)
   }
   const run=read(a,'run_id',32,32).toLowerCase()
   if(!/^[a-f0-9]{32}$/.test(run))throw new ReviewError('Provide a valid 32-character hexadecimal run_id.')
+  const closing=name==='final_review'
+  if(closing&&Object.keys(a).some(k=>k!=='run_id'&&k!=='ticket'))throw new ReviewError('Send only run_id and ticket to final_review.')
   const action=a.action===undefined?'submit':a.action
   if(action==='resume' && !(typeof a.command==='string' && /^resume$/i.test(a.command.trim())))throw new ReviewError('Use resume and the original run ID to resume a review.')
   const r=await loadRun(db,owner,run)
+  const persistent=r.profile===persistentProfile
+  const recovery=persistent&&typeof action==='string'&&obstacleActions.includes(action)
+  if(closing&&!persistent)throw new ReviewError('final_review is only for Persistent. Follow the current assignment.')
+  if(persistent&&action==='resume'&&Object.keys(a).some(k=>k!=='run_id'&&k!=='action'&&k!=='command'))
+    throw new ReviewError('Resume with run_id, action and command only.')
+  if(persistent&&action!=='resume'&&((action!=='submit'&&!recovery)||Object.keys(a).some(k=>k!=='run_id'&&k!=='ticket'&&k!=='action'))){
+    await note(db,owner,run,'invalid',now)
+    throw new ReviewError('Persistent accepts only submit_review to continue or final_review when complete. Send run_id and ticket.')
+  }
   if(action==='resume'){
     await note(db,owner,run,'resume',now)
     // The note can race with an advance; use a fresh owner-scoped row.
     const fresh=await loadRun(db,owner,run)
     const receipt=outcome(fresh,now)
-    if(receipt.status==='final')return {...receipt,next:'If interrupted before this final assignment, do it now; do not repeat completed work. Answer directly. No further call or ticket is needed.'}
+    if(!persistent&&receipt.status==='final')return {...receipt,next:'If interrupted before this final assignment, do it now; do not repeat completed work. Answer directly. No further call or ticket is needed.'}
     return receipt
   }
-  if(action!=='submit'&&action!=='blocked'){
+  if(action!=='submit'&&action!=='blocked'&&!recovery){
     await note(db,owner,run,'invalid',now)
     throw new ReviewError('Use submit, resume or blocked.')
   }
   let token:string
   try{token=read(a,'ticket',32,32)}catch(e){await note(db,owner,run,'missing',now);throw e}
   async function replay(saved:Run){
-    if((action==='blocked')!==(saved.state==='blocked')){
+    const conflict=persistent
+      ? closing!==(saved.state==='final')||recovery!==(saved.state==='recovering')
+      : (action==='blocked')!==(saved.state==='blocked')
+    if(conflict){
       await note(db,owner,run,'conflict',now)
       throw new ReviewError('Stale ticket. A different action already used this ticket.')
     }
@@ -127,8 +183,11 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
     throw new ReviewError('Review is closed or expired.')
   }
   if(r.prev===token)return replay(r)
-  const required=passCount(r.profile)
-  if(progressPhase(r,required)!=='pending'){
+  const total=passCount(r.profile)
+  const phase=progressPhase(r,total)
+  // A clean closing check needs no callback. Only the new ticket can reopen
+  // work if that check found a gap. Retrying the old call replays its reply.
+  if(phase!=='pending'&&!(persistent&&phase==='final'&&!closing)){
     await note(db,owner,run,'closed',now)
     throw new ReviewError('Review is closed or expired.')
   }
@@ -136,14 +195,19 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
     await note(db,owner,run,'stale',now)
     throw new ReviewError('Stale ticket. Use the latest ticket from this run.')
   }
-  const step=action==='blocked'?r.step:r.step+1
-  const total=passCount(r.profile)
-  const state=action==='blocked'?'blocked':step===total-1?'final':step===total?'complete':'pending'
-  const checkpoints=times(r.checkpoints)
+  // Change the assignment once, without recording work or resetting the pass clock.
+  if(recovery&&r.state==='recovering')return outcome(r,now)
+  const step=action==='submit'?r.step+1:r.step
+  const state=persistent
+    ? (recovery?'recovering':closing?'final':'pending')
+    : action==='blocked'?'blocked':step===total-1?'final':step===total?'complete':'pending'
+  const {checkpoints,closingPasses}=recordedHistory(r)
   if(action==='submit')checkpoints.push(now)
-  const next={...r,step,state,token:id(),prev:r.token,updated:now,checkpoints:JSON.stringify(checkpoints)}
+  if(persistent&&r.state==='final'&&!recovery)closingPasses?.push(step)
+  const log=persistent?{times:checkpoints.slice(-historySize),closingPasses:closingPasses?.filter(n=>n>step-historySize)}:checkpoints
+  const next={...r,step,state,token:id(),prev:r.token,updated:recovery?r.updated:now,checkpoints:JSON.stringify(log)}
   const change=await db.prepare('UPDATE reviews SET step=?,state=?,token=?,prev=?,fingerprint=?,updated=?,checkpoints=? WHERE owner=? AND id=? AND token=? AND state=?')
-    .bind(step,state,next.token,next.prev,'',now,next.checkpoints,owner,run,token,'pending').run()
+    .bind(step,state,next.token,next.prev,'',next.updated,next.checkpoints,owner,run,token,r.state).run()
   if(change.meta.changes===1)return outcome(next,now)
   const latest=await loadRun(db,owner,run)
   if(latest.prev===token)return replay(latest)
@@ -162,7 +226,7 @@ async function usage(db:D1Database,owner:string,since:number):Promise<UsageStats
   for(const row of results){
     runs+=row.n
     const total=passCount(row.profile)
-    if(total)counts.set(row.profile,(counts.get(row.profile)??0)+row.n)
+    if(total||row.profile===persistentProfile)counts.set(row.profile,(counts.get(row.profile)??0)+row.n)
     const phase=progressPhase(row,total)
     if(phase!=='final'&&phase!=='complete')continue
     reached+=row.n
@@ -216,7 +280,8 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
         const {signal,kind,...row}=r
         const phase=progressPhase(r,passCount(r.profile))
         const state=phase==='pending'&&now-r.updated>=ttl?'expired':phase
-        return {...row,lane:laneFromKind(kind),diagnostics:diagnostics(signal),checkpoints:times(r.checkpoints),state}
+        const recovering=r.state==='recovering'&&state==='pending'
+        return {...row,lane:laneFromKind(kind),diagnostics:diagnostics(signal),...recordedHistory(r),state,...(recovering?{recovering:true}:{})}
       })
       if(!dashboard)return json(rows)
       return json({now,runs:rows.filter(r=>r.updated>=since),pinned:rows[0]?.updated<since?rows[0]:null})
@@ -271,6 +336,6 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
     const result=await call(db,owner,name,args,now)
     return rpc({content:[{type:'text',text:JSON.stringify(result)}],structuredContent:result})
   }catch(e){
-    return error(e instanceof ReviewError?e.message:(name==='start_review'?'Review start could not be confirmed. Check Recent activity for the matching run before attempting another start.':'Review could not be confirmed. Recover the same run before retrying.'))
+    return error(e instanceof ReviewError?e.message:(name==='start_review'?(typeof args.start_key==='string'?'Review start could not be confirmed. Retry start_review with the exact same mode, lane and start_key.':'Review start could not be confirmed. Check Recent activity for the matching run before attempting another start.'):'Review could not be confirmed. Recover the same run before retrying.'))
   }
 }

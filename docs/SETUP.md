@@ -36,7 +36,7 @@ From the dashboard menu, open **Setup**. No custom instructions or separate skil
 3. The answer should be $76.79. Return to your dashboard, look for High in the tracker and a new 3/3 row in Recent activity. A full bar means the final assignment was sent. Check the answer separately.
 4. Select RECURSE in another new chat, send the same question without `high`, and check for an Auto run. Auto decides between two and five passes.
 
-Each message needs the `@` plugin selection. To choose a specific depth, type `med`, `high`, `xhigh`, `pro` or `ultra` before your task. The aliases `medium`, `extra` and `extra high` also work. No depth word means Auto. Use explicit `auto` if your task begins with a word that might be mistaken for a depth command.
+Each message needs the `@` plugin selection. To choose a specific depth, type `med`, `high`, `xhigh`, `pro` or `ultra` before your task. The aliases `medium`, `extra` and `extra high` also work. Use `per`, `pers`, `persistent` or `persistence` for open-ended work. No depth word means Auto. Use explicit `auto` if your task begins with a word that might be mistaken for a depth command.
 
 ## 4. Try Ultra and read the tracker
 
@@ -52,10 +52,21 @@ Home updates while the page is visible. The first check-in registers the run. Ea
 
 Usage counts starts over the past 30 days. Average tracked time covers runs that reached the final prompt with at least two check-ins. It includes any waiting between them. Medium has only one check-in and contributes to the run count and final prompt rate.
 
+## 5. Try Persistent
+
+Select RECURSE again and send a task such as:
+
+```text
+per Review the small utility, fix confirmed defects, run regression tests and report the results when complete.
+```
+
+Persistent checks in repeatedly until the model requests a closing review. The closing assignment may identify further work and return the run to an active state. Reporting a blocker or pause produces a troubleshooting assignment rather than a completed run. The host and model still control tool availability and execution limits.
+
 ## Troubleshooting
 
 - **No Sites or plugin capability:** Check your account, workspace, client and plan. If needed, install from ChatGPT web or desktop once. Do not substitute an unauthenticated public Worker.
 - **RECURSE is missing from the picker:** Open [Plugins](https://chatgpt.com/plugins) and look for your own created plugin. Verify the correct account and workspace, then open a fresh chat. If the plugin appears after publication but needs a connection, approve it. Do not create another Site unnecessarily.
+- **Lost start response:** With the current tool schema, the model generates a random start key and retries the same mode, lane and key to recover the original run. No key needs to be pasted by you. For a cached legacy schema, check Recent activity first.
 - **Review stops early:** Find the matching run in Recent activity. Within 24 hours, copy its resume prompt into the **original** chat after selecting RECURSE again. Do not start a duplicate run blindly. Full progress means the final assignment was issued, not independently executed.
 - **Reference lookup fails:** Public provider rate limits and errors are not evidence that the reference does not exist.
 - **Project files:** Ask RECURSE explicitly to save text/code. Avoid credentials or secrets. Export a snapshot before removing a project. The workspace stores files but does not execute code or publish Sites itself.
@@ -63,7 +74,7 @@ Usage counts starts over the past 30 days. Average tracked time covers runs that
 
 ## Update or uninstall
 
-For version 2.3.1, keep your existing database and plugin. No new migration is required when updating from 2.2.3. After updating, check that Home still shows your earlier activity and that the plugin offers Ultra in a fresh chat.
+For version 2.4.2, keep your existing database and plugin. No new migration is required when updating from 2.2.3. After updating, check that Home still shows your earlier activity and that the plugin offers Ultra and Persistent in a fresh chat and that its start tool includes `start_key`.
 
 To update, give a Site-capable agent the new source and ask it to apply it to **your existing Site**, preserving its Site ID, audience, database, history and plugin; review the changes and require tests before private publication. Do not import someone else's identity or runtime state.
 

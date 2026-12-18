@@ -36,7 +36,10 @@ test('exposes one optional read-only tool and rejects every unsafe batch before 
     'https://pubmed.ncbi.nlm.nih.gov/42/?key=secret', 'https://github.com/a/b#token',
     'https://github.com/./repo', 'github:a/..', 'github:a/r/issues/1', 'github:a/b\n',
     'PMID:2&db=other', 'PMID:0', '10.1234/..', '10.1234/a/../b', '10.1234/%2e%2e',
-    '10.1234/https://evil.tld', '10.1234/a\\b', '10.1234/a?b', '10.1234/' + 'x'.repeat(240)
+    '10.1234/https://evil.tld', '10.1234/a\\b', 'https://doi.org/10.1234/a?b', 'https://doi.org/10.1234/a#b',
+    'https://doi.org/10.1234/%2e%2e/b', 'https://doi.org/10.1234/%252e%252e',
+    'https://doi.org/10.1234/a%2F..%2Fb', 'https://doi.org/10.1234/a%5Cb',
+    'https://doi.org/10.1234/%00', 'https://doi.org/10.1234/%', 'https://doi.org/10.1234/%GG', '10.1234/' + 'x'.repeat(240)
   ]) await assert.rejects(check(['PMID:1', ref]), /^Error: Provide/)
   await assert.rejects(researchCall('check_references', { references: ['PMID:1'], task: 'sensitive' }), /^Error: Provide/)
   await assert.rejects(researchCall('unknown', {}), /^Error: Unknown/)
@@ -266,4 +269,25 @@ test('deadline explicitly cancels an upstream body stalled despite the aborted f
   const { results } = await pending
   assert.equal(results[0].status, 'timeout')
   assert.equal(cancelled, true)
+})
+
+test('historical DOI punctuation is canonicalized and encoded without URL queries or fragments', async t => {
+  const legacy='10.1002/(SICI)1521-3951(199911)216:1<135::AID-PSSB135>3.0.CO;2-#'
+  const encoded=legacy.toLowerCase().split('/').map(encodeURIComponent).join('/')
+  const other='10.1234/old+suffix?x=1&y=@2/part'
+  const mock=t.mock.method(globalThis,'fetch',async url=>{
+    const u=new URL(url)
+    assert.equal(u.origin,'https://api.crossref.org')
+    assert.equal(u.search,'')
+    assert.equal(u.hash,'')
+    assert.equal(u.pathname.startsWith('/works/'),true)
+    return paper(decodeURIComponent(u.pathname.slice('/works/'.length)))
+  })
+  const report=await check([legacy,'https://doi.org/'+encoded,'doi:'+legacy,other,'https://doi.org/'+other.split('/').map(encodeURIComponent).join('/')])
+  assert.equal(mock.mock.callCount(),2)
+  assert.deepEqual(report.results.map(r=>r.status),Array(5).fill('found'))
+  assert.deepEqual(report.results.slice(0,3).map(r=>r.url),Array(3).fill('https://doi.org/'+encoded))
+  assert.deepEqual(report.results.slice(3).map(r=>r.doi),[other,other])
+  assert.equal(report.duplicates.length,3)
+  assert.match(report.results[3].url,/%2B.*%3F.*%26.*%40/)
 })
