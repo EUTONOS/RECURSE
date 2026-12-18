@@ -1,4 +1,4 @@
-import {validateWorkspacePaths, workspaceLimits, type WorkspaceDocument} from "./workspace-contract.ts"
+import {validateWorkspacePaths, type WorkspaceDocument} from "./workspace-contract.ts"
 
 type Source = Pick<WorkspaceDocument, "path" | "content">
 const encoder = new TextEncoder()
@@ -12,13 +12,14 @@ function checksum(bytes: Uint8Array) {
   return (crc ^ 0xffffffff) >>> 0
 }
 
-// The project caps fit in classic ZIP fields. Store exact UTF-8 bytes without compression.
+// Store exact UTF-8 bytes without compression. Reject only actual classic ZIP format limits.
 export function projectZip(files: WorkspaceDocument[]) {
-  if (!files.length || files.length > workspaceLimits.files) throw Error("Unexpected number of files.")
+  if (!files.length) throw Error("No files to export.")
+  if (files.length >= 0xffff) throw Error("This project exceeds the classic ZIP entry-count limit; export requires ZIP64.")
   validateWorkspacePaths(files.map(f => f.path))
   const entries = files.map(({path, content, updated}) => {
     const name = encoder.encode(path), bytes = encoder.encode(content)
-    if (bytes.length > workspaceLimits.bytes) throw Error(`${path} exceeds 64 KiB.`)
+    if (bytes.length >= 0xffffffff) throw Error(`${path} exceeds the classic ZIP size limit.`)
     // DOS timestamps have no time zone. Encode UTC so repeat exports of
     // the same ordered snapshot have identical bytes on different devices.
     const minimum = Date.UTC(1980, 0, 1), maximum = Date.UTC(2107, 11, 31, 23, 59, 58)
@@ -30,6 +31,7 @@ export function projectZip(files: WorkspaceDocument[]) {
 
 
   const size = entries.reduce((n, e) => n + 30 + 46 + e.name.length * 2 + e.bytes.length, 22)
+  if (size >= 0xffffffff) throw Error("This project exceeds the classic ZIP size limit; export requires ZIP64.")
   const out = new Uint8Array(size), view = new DataView(out.buffer)
   let pos = 0
   function u16(n: number) { view.setUint16(pos, n, true); pos += 2 }

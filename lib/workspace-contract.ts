@@ -1,8 +1,9 @@
-export const workspaceLimits = { projects: 50, files: 100, bytes: 65536, name: 80, path: 200 } as const
+export const workspaceLimits = { name: 80, path: 200 } as const
 
 export type WorkspaceProject = {
   project_id: string
   name: string
+  description: string
   created: number
   updated: number
   file_count: number

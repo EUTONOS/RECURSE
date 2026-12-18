@@ -15,6 +15,13 @@
       "when": 1797532272543,
       "tag": "0001_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797609352828,
+      "tag": "0002_clammy_bastion",
+      "breakpoints": true
     }
   ]
 }

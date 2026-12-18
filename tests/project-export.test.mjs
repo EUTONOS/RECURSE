@@ -8,7 +8,7 @@ const source = (path, content = "") => ({path, content, updated: 1700000000000})
 test("stored ZIP central directory and local headers preserve nested UTF-8 names, contents and CRCs", () => {
   const files = [
     source("src/Été 🍃.js", "const price = '€12'\r\n"),
-    source("empty.txt"), source("limit.txt", "a".repeat(65536))
+    source("empty.txt"), source("large.txt", "a".repeat(1280000)), ...Array.from({length: 125}, (_, i) => source("files/" + i + ".txt"))
   ]
   const zip = Buffer.from(projectZip(files))
   const end = zip.length - 22
@@ -47,7 +47,6 @@ test("ZIP blocks unsafe paths and file/folder conflicts in either order", () => 
   for (const [a,b] of [["a", "A"], ["e\u0301","é"], ["dir","DIR/file"], ["dir/a","dir"]]) {
     assert.throws(() => projectZip([source(a), source(b)]), /Duplicate|folder/)
   }
-  assert.throws(() => projectZip([source("large", "é".repeat(32769))]), /64 KiB/)
 })
 
 const text = textContent => ({nodeType: 3, textContent})

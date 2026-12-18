@@ -7,7 +7,7 @@ import {levels,afterSelection} from "../lib/review-profiles.ts"
 function storage(workspace=false){
  const sql=new DatabaseSync(':memory:')
  sql.exec(readFileSync(new URL('../drizzle/0000_aberrant_gunslinger.sql',import.meta.url),'utf8'))
- if(workspace)sql.exec(readFileSync(new URL('../drizzle/0001_workspace.sql',import.meta.url),'utf8'))
+ if(workspace)for(const file of ['0001_workspace.sql','0002_clammy_bastion.sql'])sql.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'))
  const wrap=(q,a=[])=>({bind:(...b)=>wrap(q,b),run:async()=>({meta:q.run(...a)}),first:async()=>q.get(...a),all:async()=>({results:q.all(...a)})})
  return {prepare:s=>wrap(sql.prepare(s)),batch:async qs=>Promise.all(qs.map(q=>q.run())),sql}
 }
@@ -27,7 +27,7 @@ function connect(db,owner='person1',time=10000){
 test('discovery, tool descriptions and session isolation',async()=>{
  const db=storage(), u=connect(db),v=connect(db,'person2'), anon=connect(db,'')
  assert.deepEqual((await u.rpc('server/discover')).supportedVersions,['2026-07-28'])
- assert.deepEqual((await u.rpc('tools/list')).tools.map(t=>t.name).sort(),['start_review','submit_review','final_review','workspace_list','workspace_read','workspace_write','workspace_create','check_references'].sort())
+ assert.deepEqual((await u.rpc('tools/list')).tools.map(t=>t.name).sort(),['start_review','submit_review','final_review','workspace_list','workspace_read','workspace_write','workspace_create','workspace_update','check_references'].sort())
  assert.ok((await u.rpc('initialize')).capabilities.tools)
  const r=await u.invoke('start_review',start)
  assert.match(await v.error('submit_review',pass(r,1)),/not found/)
@@ -203,7 +203,7 @@ test('dashboard-only diagnostics count retries, bad tickets, conflicting actions
  const late=connect(db,'person1',70000000)
  assert.deepEqual(await late.submit({action:'resume',command:'resume',run_id:start.run_id}),step)
  const [row]=await (await late.log()).json()
- assert.equal(row.diagnostics.version,'2.4.4')
+ assert.equal(row.diagnostics.version,'2.4.6')
  assert.equal(row.diagnostics.automatic,false)
  for(const key of ['retry','missing','conflict','stale','resume'])assert.equal(row.diagnostics[key],1)
  assert.equal(row.diagnostics.last,'resume')
@@ -320,18 +320,17 @@ test('dashboard and MCP share owner-scoped documents without sharing review cont
  assert.equal((await u.submit(pass(r))).passes_recorded,2)
 })
 
-test('project writes reject anonymous, cross-origin, oversized, and non-JSON requests',async()=>{
+test('project writes reject anonymous, cross-origin, invalid names and non-JSON requests',async()=>{
  const db=storage(true),name='workspace_create',args={name:'protected'}
  for(const [h,status] of [
   [{'oai-authenticated-user-id':''},401],
   [{origin:'https://other.invalid'},403],
   [{'sec-fetch-site':'same-site'},403],
   [{'content-type':'text/plain;application/json'},415],
-  [{'content-length':'1000000'},413],
  ]){
   assert.equal((await web(db,name,args,h)).status,status)
  }
- assert.equal((await web(db,name,{name:'a'.repeat(420000)})).status,413)
+ assert.equal((await web(db,name,{name:'a'.repeat(420000)})).status,400)
  await connect(db,'').error(name,args)
  assert.equal(db.sql.prepare('SELECT count(*) n FROM workspace_projects').get().n,0)
 })

@@ -2,7 +2,7 @@
 
 Use a fresh source export and a separate private test instance. Do not test a new-person install by reusing the maintainer's live Site.
 
-**2.4.4 public source preview · December 18, 2026**
+**2.4.6 public source preview · December 18, 2026**
 
 The dependency versions match the 2.2.3 preview. Recheck advisories before deployment. Keep local development on loopback and the hosted Site private.
 
@@ -18,11 +18,12 @@ The dependency versions match the 2.2.3 preview. Recheck advisories before deplo
 ## Real product smoke test (not replaced by local tests)
 
 - [ ] A user on an eligible account creates a different, private Site using the exact candidate ZIP; database and plugin are newly provisioned; dashboard starts empty.
-- [ ] Install/connect own plugin; check start_review with five fixed and four automatic modes plus Persistent, submit/resume, final_review, reference check and workspace tools. Verify the start tool schema includes the required lane and start_key fields.
+- [ ] Install/connect own plugin; check start_review with five fixed and four automatic modes plus Persistent, submit/resume, final_review, reference check and workspace tools (including `workspace_update`). Verify the start tool schema includes the required lane and start_key fields.
 - [ ] Try Medium (2/2), High (3/3), Extra High (4/4), PRO (5/5), Ultra (7/7) and Auto. Try Persistent with unfinished work, blocker recovery and a closing check that reopens work. Inspect the returned workflow. Test one research lead and one coding plan/build/test review. Confirm selecting the plugin without a depth prefix uses Auto, and an ordinary unselected message does not start a run.
 - [ ] Simulate an intentionally interrupted review, resume in the original chat, recover a final assignment once, and test overlapping separate chats. Verify no duplicated check-ins or cross-run progression.
 - [ ] Watch an Ultra run change passes. Confirm timers freeze, a reload restores the latest run, and the next run replaces it. Check Medium has no measured duration. Verify usage, history filters, older timelines and recovery.
 - [ ] Use only synthetic project data: create/save/read, revision conflict, draft restore, ZIP export, and recover before removal; no sensitive files. Check public reference lookup and its error handling.
+- [ ] Check the workspace registry: create a described project, edit its description, navigate nested folders, import/export a large UTF-8 file, and verify existing files survive the migration.
 - [ ] Install/mention the same owned plugin on phone and desktop in supported ChatGPT/Codex surfaces. Confirm actual fresh conversations see the current tool schema and stage progression; record any model/client refusal, omission, or approval requirements.
 - [ ] Sign out/verify private access gate; another signed-in account must not be able to view or use the instance. Do not share its private plugin or credentials.
 

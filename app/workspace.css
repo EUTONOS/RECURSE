@@ -92,3 +92,36 @@
 .ws-recovery p { margin: 0 0 8px; font-size: .9rem }
 .ws-recovery-toggle { margin-top: 10px; font-size: .82rem; color: var(--muted); line-height: 1.45 }
 .ws-recovery-toggle input { margin-right: 7px }
+
+/* Registry folders and nested file tree use saved paths without moving files. */
+.ws-registry .ws-toolbar { padding-bottom: 16px }
+.ws-search { display: flex; flex: 1 1 230px; align-items: center; gap: 8px; color: var(--muted) }
+.ws-search svg { flex: none }
+.ws-project-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,240px),1fr)); gap: 12px; padding: 0 22px 22px }
+.ws-project-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; text-align: left; min-height: 126px; min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 15px; background: #fafbfe }
+.ws-project-card:hover:enabled { border-color: var(--violet); background: #f4f2ff }
+.ws-project-title { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere }
+.ws-project-title svg { color: var(--violet); flex: none }
+.ws-project-card p { margin: 0; color: var(--muted); line-height: 1.4; font-size: .92rem; white-space: pre-wrap; overflow-wrap: anywhere; flex: 1 }
+.ws-project-card small { font-size: .79rem; color: var(--muted) }
+.ws-project-name { overflow-wrap: anywhere; min-width: 0 }
+.ws-panel > .ws-project-description { padding: 10px 22px 0; margin: 0; font-size: .92rem; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted) }
+.ws-description-input { display: block; width: min(100%, 640px); resize: vertical }
+.ws-form-actions { margin-top: 16px }
+.ws-list details { min-width: 0 }
+.ws-list summary { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: .91rem; font-weight: 600; color: var(--muted); list-style: none }
+.ws-list summary::-webkit-details-marker { display: none }
+.ws-list summary::before { content: "›"; font-size: 1rem; flex: none }
+.ws-list details[open] > summary::before { transform: rotate(90deg) }
+.ws-list summary svg { flex: none; color: var(--violet) }
+.ws-list summary:hover { background: #eff1f8 }
+.ws-tree-branch { border-left: 1px solid var(--line); margin-left: 14px; padding-left: 6px }
+@media(max-width: 810px) {
+  .ws-list { display: block; max-height: 35vh; overflow: auto }
+  .ws-list button { width: 100%; max-width: none }
+  .ws-list span { text-overflow: clip; white-space: normal; overflow-wrap: anywhere }
+}
+@media(max-width:660px) {
+  .ws-project-grid { padding: 0 12px 12px }
+  .ws-panel > .ws-project-description { padding-inline: 12px }
+}

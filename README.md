@@ -8,7 +8,7 @@ You create your own private dashboard and plugin with ChatGPT Sites. Your review
 
 ## Install RECURSE
 
-> **2.4.4 public source preview** · Use a private ChatGPT Site. Fresh-account testing is still pending. See the [release checklist](docs/RELEASE-CHECKLIST.md).
+> **2.4.6 public source preview** · Use a private ChatGPT Site. Fresh-account testing is still pending. See the [release checklist](docs/RELEASE-CHECKLIST.md).
 
 1. Open a ChatGPT chat with access to **Sites** (an Extra High model is recommended for installation).
 2. Copy this prompt into the chat and send it.
@@ -101,7 +101,7 @@ These show the activity list and the expanded mode guide before Ultra and the li
 - **Debugging** compares possible causes, reproduces the issue and checks for regressions.
 - **Planning, review and general work** examine alternatives and failure scenarios.
 - The **reference checker** looks up public DOI, PubMed and GitHub metadata, including legacy DOIs with reserved characters. Use percent encoding for reserved characters in DOI resolver URLs.
-- The **private workspace** lets the agent save text and code across chats on request. You can edit those files and export a ZIP from the dashboard.
+- The **Workspaces** registry keeps one private folder per project, with searchable, editable project descriptions and nested file paths. Agents can supply a description when creating a workspace and update it through `workspace_update`. You can edit UTF-8 text files or export a ZIP from the dashboard. RECURSE imposes no project-count, file-count or file-byte quota; actual hosting, transport, browser and ZIP-format limits still apply. Existing projects and file revisions survive the additive registry migration.
 - **Recent activity** lists up to ten runs. To recover an interrupted run, select RECURSE in the original chat and send the resume prompt from its entry within 24 hours.
 
 ## What a full progress bar means
@@ -114,6 +114,6 @@ Review calls store depth, workflow, identifiers, timestamps and diagnostics. Pro
 
 ## Public preview
 
-Version **2.4.4** is a public source preview under the [MIT license](LICENSE) with upstream notices retained. Existing installations can [update their own Site](docs/SETUP.md#update-or-uninstall) without changing the database schema. Fresh-account setup across clients still needs validation. Keep the Site private and the local development server on loopback.
+Version **2.4.6** is a public source preview under the [MIT license](LICENSE) with upstream notices retained. Existing installations can [update their own Site](docs/SETUP.md#update-or-uninstall) without changing the database schema. Fresh-account setup across clients still needs validation. Keep the Site private and the local development server on loopback.
 
 [Setup and troubleshooting](docs/SETUP.md) · [Development](docs/DEVELOPMENT.md) · [Release notes](docs/RELEASE-NOTES.md) · [Release checklist](docs/RELEASE-CHECKLIST.md)

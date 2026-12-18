@@ -1,5 +1,5 @@
-/** Cap JSON before buffering. A 64 KiB text file can expand 6× when JSON-escaped. */
-export const workspaceBodyLimit = 400 * 1024
+/** Unauthenticated MCP discovery remains bounded. Authenticated workspace files have no app-level byte cap. */
+export const anonymousBodyLimit = 400 * 1024
 export const requestBodyDeadlineMs = 10000
 export const isJSON = (r: Request) => r.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === 'application/json'
 
@@ -20,7 +20,7 @@ export function bodyErrorResponse(error: unknown): Response | undefined {
   })
 }
 
-export async function readBody(r: Request, limit: number): Promise<string | null> {
+export async function readBody(r: Request, limit = Infinity): Promise<string | null> {
   if (Number(r.headers.get('content-length')) > limit) {
     void r.body?.cancel().catch(() => {})
     return null
@@ -39,13 +39,14 @@ export async function readBody(r: Request, limit: number): Promise<string | null
     })
     const read = async () => {
       let size = 0
-      const bytes = new Uint8Array(limit)
+      const decoder = new TextDecoder('utf-8', { fatal: true })
+      const parts: string[] = []
       for (;;) {
         const { value, done } = await body.read()
-        if (done) return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size))
+        if (done) { parts.push(decoder.decode()); return parts.join('') }
         if (size + value.byteLength > limit) return null
-        bytes.set(value, size)
         size += value.byteLength
+        parts.push(decoder.decode(value, { stream: true }))
       }
     }
     return await Promise.race([read(), deadline])

@@ -19,6 +19,8 @@ export const workspaceProjects = sqliteTable("workspace_projects", {
   id: text("id").primaryKey(),
   owner: text("owner").notNull(),
   name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  metadataUpdated: integer("metadata_updated").notNull().default(0),
   created: integer("created").notNull()
 }, t => [uniqueIndex("workspace_owner_name").on(t.owner, t.name)]);
 

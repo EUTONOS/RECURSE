@@ -1,6 +1,6 @@
 import { workspaceCall, workspaceRoute, workspaceTools } from './workspace.ts'
 import { researchCall, researchTools } from './research.ts'
-import { readBody, bodyErrorResponse, isJSON, sameOrigin, mcpOrigin, workspaceBodyLimit } from './request.ts'
+import { readBody, bodyErrorResponse, isJSON, sameOrigin, mcpOrigin, anonymousBodyLimit } from './request.ts'
 import { diagnostics, initialDiagnostics, note, release } from './diagnostics.ts'
 import { names, levels, passCount, persistentProfile, persistentAliases, isPersistentMode } from './review-profiles.ts';
 import type { UsageStats } from './activity.ts'
@@ -291,7 +291,7 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
   if(!mcpOrigin(req))return json({error:'Same-origin requests only.'},403)
   if(!isJSON(req))return json({error:'JSON required.'},415)
   let raw:string|null
-  try{raw=await readBody(req,workspaceBodyLimit)}catch(e){return bodyErrorResponse(e)??json({error:'Request could not be read.'},400)}
+  try{raw=await readBody(req,owner ? undefined : anonymousBodyLimit)}catch(e){return bodyErrorResponse(e)??json({error:'Request could not be read.'},400)}
   if(raw===null)return json({error:'Request too large.'},413)
   let msg:Input
   try{msg=JSON.parse(raw)}catch{return json({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Invalid JSON'}})}

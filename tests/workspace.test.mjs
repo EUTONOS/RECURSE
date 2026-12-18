@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { route } from '../lib/reviews.ts'
 import { workspaceCall, workspaceTools } from '../lib/workspace.ts'
-import { workspaceLimits, validWorkspacePath, validateWorkspacePaths, validateWorkspaceImportPaths, portableArchiveName } from '../lib/workspace-contract.ts'
+import { validWorkspacePath, validateWorkspacePaths, validateWorkspaceImportPaths, portableArchiveName } from '../lib/workspace-contract.ts'
 
 function storage(t) {
   const sql = new DatabaseSync(':memory:', { enableForeignKeyConstraints: true })
@@ -55,7 +55,7 @@ test('MCP and dashboard share private files across sessions without exposing con
   const db = storage(t)
   const { mcp } = client(db)
   const { web } = client(db)
-  assert.deepEqual(workspaceTools.map(tool => tool.name), ['workspace_create', 'workspace_list', 'workspace_read', 'workspace_write'])
+  assert.deepEqual(workspaceTools.map(tool => tool.name), ['workspace_create', 'workspace_update', 'workspace_list', 'workspace_read', 'workspace_write'])
   assert.ok(workspaceTools.every(tool => !tool.inputSchema.additionalProperties))
   assert.ok(workspaceTools.find(tool => tool.name === 'workspace_write').inputSchema.required.includes('expected_revision'))
   const { project } = await mcp('workspace_create', { name: " Alice's demo " })
@@ -139,36 +139,47 @@ test('paths are portable, normalized and never overlap a folder or another ZIP e
   await u.write(id, 'x'.repeat(200))
 })
 
-test('bounded UTF-8 text survives transport, binary and oversized writes leave no data', async t => {
+test('large UTF-8 text survives both dashboard and MCP, malformed and binary data leave no changes', async t => {
   const u = client(storage(t)), project_id = await u.create()
   const input = { project_id, path: 'test', expected_revision: 0 }
-  const content = '🌿'.repeat(16384)
+  const content = '🌿'.repeat(320000) // 1.28 MB: larger than the old 64 KiB and 400 KiB caps.
   const { file } = await u.mcp('workspace_write', { ...input, content })
-  assert.equal(file.bytes, workspaceLimits.bytes)
+  assert.equal(file.bytes, Buffer.byteLength(content))
   const read = () => u.web('workspace_read', { project_id, path: 'test' })
   assert.equal((await read()).file.content, content)
-  await u.web('workspace_write', { ...input, expected_revision: 1, content: content + 'x' }, 413)
+  const replacement = content + '"\\'.repeat(10000)
+  await u.web('workspace_write', { ...input, expected_revision: 1, content: replacement })
+  assert.equal((await u.mcp('workspace_read', { project_id, path: 'test' })).file.content, replacement)
   for (const content of ['\0', '\ud800', null, [], 42]) {
-    await u.web('workspace_write', { ...input, expected_revision: 1, content }, 400)
+    await u.web('workspace_write', { ...input, expected_revision: 2, content }, 400)
   }
-  assert.equal((await read()).file.revision, 1)
-  assert.equal((await u.post('x'.repeat(410000))).status, 413)
+  assert.equal((await read()).file.revision, 2)
+  assert.equal((await u.post('x'.repeat(410000))).status, 400)
+  const tool = workspaceTools.find(t => t.name === 'workspace_write')
+  assert.equal(tool.inputSchema.properties.content.maxLength, undefined)
 })
 
-test('project and file quotas reject excess creates but allow further edits and other accounts', async t => {
+test('workspace permits more than 50 projects and 100 files and retains name and revision checks', async t => {
   const db = storage(t), u = client(db)
   for (const name of ['', '  ', 'a'.repeat(81), 'with\0nul', 'bad\nname', false]) {
     await assert.rejects(u.create(name), { status: 400 })
   }
   const id = await u.create()
   await assert.rejects(u.create(' Sample '), /already exists/)
-  for (let i = 1; i < workspaceLimits.projects; i++) await u.create('project ' + i)
-  await assert.rejects(u.create('one more'), /limit/)
+  for (let i = 1; i < 55; i++) await u.create('project ' + i)
+  assert.equal((await u.web('workspace_list')).projects.length, 55)
   await client(db, 'other').create('one more')
-  for (let i = 0; i < workspaceLimits.files; i++) await u.write(id, String(i))
-  await assert.rejects(u.write(id, 'excess'), /limit/)
+  for (let i = 0; i < 125; i++) await u.write(id, String(i))
   assert.equal((await u.write(id, '0', 'ok', 1)).file.revision, 2)
-  assert.equal((await u.web('workspace_list', { project_id: id })).files.length, 100)
+  assert.equal((await u.web('workspace_list', { project_id: id })).files.length, 125)
+})
+
+test('known provider size failures produce a sanitized explicit error', async t => {
+  const db = storage(t), u = client(db), id = await u.create()
+  db.prepare = () => { throw new Error('SQLITE_TOOBIG: sensitive bound text') }
+  const {error} = await u.web('workspace_write', {project_id:id,path:'x',content:'x',expected_revision:0},413)
+  assert.match(error, /storage provider’s size limit/)
+  assert.doesNotMatch(error, /sensitive|SQLITE/)
 })
 
 test('export and deletion are dashboard-only, removal requires exact confirmation and cascades atomically', async t => {
@@ -243,4 +254,35 @@ test('browser import preflight blocks conventional credentials and repository in
   assert.equal(portableArchiveName('CON'), 'project.zip')
   assert.equal(portableArchiveName('..'), 'project.zip')
   assert.equal(portableArchiveName('a'), 'a.zip')
+})
+
+test('registry descriptions are listed across dashboard and MCP, owner-scoped and editable without changing files', async t => {
+  const db = storage(t), alice = client(db), bob = client(db, 'bob')
+  const {project} = await alice.mcp('workspace_create', {name: 'Neon Rival III', description: 'Mobile arcade fighter'})
+  const project_id = project.project_id
+  await alice.write(project_id, 'src/index.html', 'game')
+  assert.equal((await alice.web('workspace_list')).projects[0].description, 'Mobile arcade fighter')
+  const {project:updated} = await alice.mcp('workspace_update', {project_id, description:'Fighting game — playable HTML'})
+  assert.equal(updated.description, 'Fighting game — playable HTML')
+  assert.equal(updated.project_id, project_id)
+  assert.equal(updated.file_count, 1)
+  assert.equal((await alice.web('workspace_list',{project_id})).project.description, updated.description)
+  assert.equal((await alice.web('workspace_read',{project_id,path:'src/index.html'})).file.content,'game')
+  await bob.web('workspace_update',{project_id,description:'not mine'},404)
+  assert.deepEqual((await bob.web('workspace_list')).projects, [])
+  await alice.web('workspace_update',{project_id,description:null},400)
+  assert.equal((await alice.web('workspace_update',{project_id,description:''})).project.description,'')
+})
+
+test('description migration keeps legacy project IDs and text files intact', () => {
+  const sql = new DatabaseSync(':memory:', {enableForeignKeyConstraints:true})
+  try {
+    for(const file of ['0000_aberrant_gunslinger.sql','0001_workspace.sql'])sql.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'))
+    sql.prepare("INSERT INTO workspace_projects (id,owner,name,created) VALUES (?,?,?,?)").run('old','alice','Legacy',123)
+    sql.prepare("INSERT INTO workspace_files (project_id,path,portable_path,revision,bytes,updated,content) VALUES (?,?,?,?,?,?,?)").run('old','a','A',3,4,456,'game')
+    sql.exec(readFileSync(new URL('../drizzle/0002_clammy_bastion.sql',import.meta.url),'utf8'))
+    assert.deepEqual({...sql.prepare('SELECT id,name,description,metadata_updated FROM workspace_projects').get()},{id:'old',name:'Legacy',description:'',metadata_updated:0})
+    assert.equal(sql.prepare('SELECT content FROM workspace_files WHERE project_id=?').get('old').content,'game')
+    assert.equal(sql.prepare('SELECT revision FROM workspace_files WHERE project_id=?').get('old').revision,3)
+  } finally { sql.close() }
 })

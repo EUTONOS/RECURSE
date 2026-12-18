@@ -1,10 +1,11 @@
 "use client"
 
-import {useEffect, useRef, useState} from "react"
-import {Check, ChevronDown, CodeXml, Copy, Download, Eye, FileCode2, FilePlus2, FolderOpen, FolderPlus, LockKeyhole, RefreshCw, Save, Trash2, Upload} from "lucide-react"
+import {useEffect, useMemo, useRef, useState} from "react"
+import {Check, CodeXml, Copy, Download, Eye, FileCode2, FilePlus2, Folder, FolderOpen, FolderPlus, LockKeyhole, Pencil, Search, RefreshCw, Save, Trash2, Upload} from "lucide-react"
 import {portableArchiveName, validWorkspacePath, validateWorkspaceImportPaths, validateWorkspacePaths, workspaceLimits as limits, type WorkspaceDocument, type WorkspaceFile, type WorkspaceProject} from "../lib/workspace-contract"
 import {projectZip, staticPreview} from "../lib/project-export"
 import {parseRecovery, recoveryKey, type RecoveryDraft} from "../lib/workspace-recovery"
+import {workspaceTree, type WorkspaceFolder} from "../lib/workspace-tree"
 import "./workspace.css"
 
 const blank: WorkspaceDocument = {path: "", content: "", revision: 0, bytes: 0, updated: 0}
@@ -33,8 +34,8 @@ async function readFile(project_id: string, path: string, signal?: AbortSignal) 
 
 async function loadSession(projectId?: string, filePath?: string, signal?: AbortSignal): Promise<Session> {
   const {projects} = await api<{projects: WorkspaceProject[]}>("list", {}, signal)
-  if (!projects.length) return {projects, files: [], saved: blank}
-  const project = projects.find(p => p.project_id === projectId) || projects[0]
+  const project = projects.find(p => p.project_id === projectId)
+  if (!project) return {projects, files: [], saved: blank}
   const {files} = await api<{files: WorkspaceFile[]}>("list", {project_id: project.project_id}, signal)
   const file = files.find(f => f.path === filePath) || files.find(f => f.path === "index.html") || files[0]
   const saved = file ? await readFile(project.project_id, file.path, signal) : blank
@@ -44,7 +45,6 @@ async function loadSession(projectId?: string, filePath?: string, signal?: Abort
 async function importText(file: File): Promise<Draft> {
   const path = (file.webkitRelativePath || file.name).normalize("NFC")
   if (!validWorkspacePath(path)) throw Error(`Rename ${path} to a portable file name and try again.`)
-  if (file.size > limits.bytes) throw Error(`${path} exceeds 64 KiB.`)
   const decoder = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true})
   const buffer = await file.arrayBuffer()
   let content: string
@@ -59,6 +59,21 @@ function message(error: unknown) {
 }
 
 
+function FileTree({folder, selected, locked, onOpen}: {folder: WorkspaceFolder; selected: string; locked: boolean; onOpen: (f: WorkspaceFile) => void}) {
+  return <>
+    {folder.folders.map(child => <details key={child.path} open={selected.startsWith(child.path + "/") || undefined}>
+      <summary title={child.path}><Folder/><span>{child.name}</span></summary>
+      <div className="ws-tree-branch"><FileTree folder={child} selected={selected} locked={locked} onOpen={onOpen}/></div>
+    </details>)}
+    {folder.files.map(f => <button key={f.path} disabled={locked} title={f.path} aria-current={selected === f.path ? "true" : undefined}
+      onClick={() => onOpen(f)}><FileCode2/><span>{f.path.split("/").pop()}</span></button>)}
+  </>
+}
+
+function formatBytes(bytes: number) {
+  return bytes < 1024 ? bytes + " B" : bytes < 1024*1024 ? (bytes / 1024).toFixed(1) + " KiB" : (bytes / (1024*1024)).toFixed(2) + " MiB"
+}
+
 export default function Workspace() {
   const [session, setSession] = useState<Session>()
   const [draft, setDraft] = useState<Draft>()
@@ -66,8 +81,10 @@ export default function Workspace() {
   const [task, setTask] = useState("Opening projects…")
   const [error, setError] = useState("")
   const [conflict, setConflict] = useState(false)
-  const [action, setAction] = useState<"create" | "delete">()
+  const [action, setAction] = useState<"create" | "delete" | "describe">()
   const [name, setName] = useState("")
+  const [description, setDescription] = useState("")
+  const [query, setQuery] = useState("")
   const [copied, setCopied] = useState<"id" | "prompt">()
   const [recoverEnabled, setRecoverEnabled] = useState(false)
   const [recoveryScope, setRecoveryScope] = useState<string>()
@@ -85,7 +102,10 @@ export default function Workspace() {
   const bytes = new TextEncoder().encode(edit.content).length
   const locked = !!task || dirty
   const deleting = action === "delete"
-  const creating = action === "create" || (session && !project)
+  const creating = action === "create" || (session && !projects.length && !project)
+  const describing = action === "describe"
+  const tree = useMemo(() => workspaceTree(session?.files || []), [session?.files])
+  const filteredProjects = projects.filter(p => (p.name + "\n" + p.description).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -134,10 +154,13 @@ export default function Workspace() {
   }
   function show(next: Session) {
     setSession(next); setDraft(undefined); setPreview(undefined); setCopied(undefined); setReceipt(undefined)
-    setAction(undefined); setName(""); setError(""); setConflict(false)
+    setAction(undefined); setName(""); setDescription(""); setError(""); setConflict(false)
   }
   function refresh(id = project_id, selected = saved.path) {
     void run("Opening projects…", async () => show(await loadSession(id, selected)))
+  }
+  function openRegistry() {
+    void run("Opening workspace registry…", async () => show(await loadSession()))
   }
   function projectAction() {
     if (deleting && project) {
@@ -147,9 +170,14 @@ export default function Workspace() {
         setSession(undefined); setAction(undefined); setName("")
         show(await loadSession())
       })
+    } else if (describing && project) {
+      void run("Saving description…", async () => {
+        await api("update", {project_id, description: description.trim()})
+        show(await loadSession(project_id, saved.path))
+      })
     } else {
       void run("Creating project…", async () => {
-        const {project} = await api<{project: WorkspaceProject}>("create", {name: name.trim()})
+        const {project} = await api<{project: WorkspaceProject}>("create", {name: name.trim(), description: description.trim()})
         show({projects: [project, ...projects], project, files: [], saved: blank})
       })
     }
@@ -170,7 +198,6 @@ export default function Workspace() {
     void run("Saving…", async () => {
       if (!validWorkspacePath(path)) throw Error("Use a relative file path such as src/main.js, without empty folders or .. segments.")
       if (!saved.revision && files.some(f => f.path === path)) throw Error("This file exists. Choose a new path or open the existing file to edit it.")
-      if (bytes > limits.bytes) throw Error("Shorten this file to 64 KiB or less.")
       await write({path, content: edit.content}, saved.revision)
       if (!recovery) clearRecovery()
     })
@@ -189,7 +216,6 @@ export default function Workspace() {
       return
     }
     void run("Importing…", async () => {
-      if (picked.length + files.length > limits.files) throw Error(`You can add ${limits.files - files.length} more files.`)
       // Reject common accidental credentials/repository metadata before reading
       // local contents, then validate the entire batch before its first write.
       validateWorkspaceImportPaths(picked.map(file => file.webkitRelativePath || file.name))
@@ -219,7 +245,6 @@ export default function Workspace() {
         setTimeout(() => URL.revokeObjectURL(url), 30000)
       } else {
         if (dirty && !validWorkspacePath(path)) throw Error("Name this file before previewing.")
-        if (bytes > limits.bytes) throw Error("Shorten this file to 64 KiB or less.")
         const sources = dirty ? [...files.filter(f => f.path !== path), {path, content: edit.content}] : files
         setPreview(staticPreview(sources, path))
       }
@@ -228,8 +253,8 @@ export default function Workspace() {
 
   return <div className="ws">
     <div className="heading">
-      <h1>Projects</h1>
-      <p>Save text and code across chats. Export a ZIP to create a snapshot for a publishing chat. Imports accept UTF-8 text only, up to 64 KiB per file; folder imports preserve paths where supported. Review files for secrets before importing; common credential filenames are blocked, but contents are not scanned. Unsaved edits live only in this tab; copy or download a draft to keep it.</p>
+      <h1>Workspaces</h1>
+      <p>Keep projects in their own folders with a searchable description registry. Save text and code across chats. Export a ZIP to create a snapshot for a publishing chat. Imports accept UTF-8 text only; folder imports preserve paths where supported. Review files for secrets before importing; common credential filenames are blocked, but contents are not scanned. Unsaved edits live only in this tab; copy or download a draft to keep it.</p>
     </div>
     <section className="panel ws-panel" aria-label="Project workspace" aria-busy={!!task}>
       {!session && !error && <p role="status">{task}</p>}
@@ -241,39 +266,56 @@ export default function Workspace() {
           requestAnimationFrame(() => pathInput.current?.focus())
         }}>Save as new file</button>}
         {!session && <button className="thin" disabled={!!task} onClick={() => refresh()}>Retry</button>}
-        {session && !dirty && (creating || deleting) && <button className="thin" disabled={!!task} onClick={() => refresh()}>Refresh project list</button>}
+        {session && !dirty && (creating || deleting || describing) && <button className="thin" disabled={!!task} onClick={() => refresh()}>Refresh project list</button>}
       </div>}
-      {(creating || deleting) && <form className="ws-form" onSubmit={event => {event.preventDefault(); projectAction()}}>
-        <h2>{deleting ? <Trash2/> : <FolderPlus/>}{deleting ? "Delete project" : project ? "New project" : "Create your first project"}</h2>
-        <label htmlFor="ws-name">{deleting ? <>This permanently deletes all project files. Type <strong>{project?.name}</strong> to confirm.</> : "Project name"}</label>
-        <div className="ws-group">
+      {(creating || deleting || describing) && <form className="ws-form" onSubmit={event => {event.preventDefault(); projectAction()}}>
+        <h2>{deleting ? <Trash2/> : describing ? <Pencil/> : <FolderPlus/>}{deleting ? "Delete project" : describing ? "Edit project description" : "New project folder"}</h2>
+        {!describing && <>
+          <label htmlFor="ws-name">{deleting ? <>This permanently deletes all project files. Type <strong>{project?.name}</strong> to confirm.</> : "Folder name"}</label>
           <input id="ws-name" className="ws-input" required autoComplete="off" disabled={!!task}
             maxLength={limits.name} value={name} onChange={e => setName(e.target.value)}/>
+        </>}
+        {!deleting && <>
+          <label htmlFor="ws-description">Project description (optional)</label>
+          <textarea id="ws-description" className="ws-input ws-description-input" rows={3} placeholder="What is this project for?" disabled={!!task}
+            value={description} onChange={e => setDescription(e.target.value)}/>
+        </>}
+        <div className="ws-group ws-form-actions">
           <button className={deleting ? "primary ws-danger" : "primary"}
-            disabled={!!task || (deleting ? name !== project?.name : !name.trim())}>
-            {task || (deleting ? "Delete permanently" : "Create project")}
+            disabled={!!task || (deleting ? name !== project?.name : !describing && !name.trim())}>
+            {task || (deleting ? "Delete permanently" : describing ? "Save description" : "Create project")}
           </button>
-          {project && <button type="button" className="secondary" disabled={!!task} onClick={() => {setName("");setAction(undefined);setError("")}}>Cancel</button>}
+          {(project || projects.length > 0) && <button type="button" className="secondary" disabled={!!task} onClick={() => {setName("");setDescription("");setAction(undefined);setError("")}}>Cancel</button>}
         </div>
       </form>}
+      {session && !project && !action && projects.length > 0 && <section className="ws-registry" aria-label="Workspace registry">
+        <div className="ws-toolbar"><div className="ws-search"><Search/><input className="ws-input" aria-label="Search projects" placeholder="Search names or descriptions…" value={query} onChange={e => setQuery(e.target.value)}/></div>
+          <div className="ws-group"><button className="thin" disabled={!!task} onClick={openRegistry}><RefreshCw/>Refresh</button>
+          <button className="primary" disabled={!!task} onClick={() => {setName("");setDescription("");setAction("create")}}><FolderPlus/>New project</button></div></div>
+        <div className="ws-project-grid">
+          {filteredProjects.map(p => <button key={p.project_id} className="ws-project-card" disabled={!!task} onClick={() => refresh(p.project_id, "")}>
+            <div className="ws-project-title"><Folder/><strong>{p.name}</strong></div>
+            <p>{p.description || "No description yet."}</p>
+            <small>{p.file_count} {p.file_count === 1 ? "file" : "files"} · {formatBytes(p.bytes)} · Updated {new Date(p.updated).toLocaleDateString()}</small>
+          </button>)}
+          {!filteredProjects.length && <p>No projects match your search.</p>}
+        </div>
+      </section>}
       {project && session && !action && <>
         <div className="ws-toolbar">
           <div className="ws-group ws-selector">
-            <FolderOpen/>
-            <label className="chooser">
-              <select value={project_id} aria-label="Project" disabled={locked} onChange={e => refresh(e.target.value, "")}>
-                {projects.map(p => <option key={p.project_id} value={p.project_id}>{p.name}</option>)}
-              </select><ChevronDown/>
-            </label>
+            <button className="thin" disabled={locked} onClick={openRegistry}><Folder/>Workspaces</button>
+            <span aria-hidden="true">/</span><FolderOpen/><strong className="ws-project-name">{project.name}</strong>
             <button className="icon" title="Refresh projects and files" aria-label="Refresh projects and files" disabled={locked} onClick={() => refresh()}><RefreshCw/></button>
           </div>
           <div className="ws-group">
-            <button className="thin" disabled={locked || projects.length >= limits.projects} onClick={() => {setError("");setAction("create")}}><FolderPlus/>New project</button>
+            <button className="thin" disabled={locked} onClick={() => {setError("");setDescription(project.description);setAction("describe")}}><Pencil/>Description</button>
             <button className="thin" disabled={locked || !files.length} onClick={() => bundle(true)}><Download/>Export ZIP</button>
             <button className="icon ws-remove" disabled={locked} title="Delete project" aria-label="Delete project"
               onClick={() => {setError("");setAction("delete")}}><Trash2/></button>
           </div>
         </div>
+        <p className="ws-project-description">{project.description || "No description yet."}</p>
         <div className="ws-id">
           <code>{project_id}</code>
           <button className="link" aria-live="polite" onClick={async () => {
@@ -307,23 +349,21 @@ export default function Workspace() {
         </div>}
         <div className="ws-body">
           <section className="ws-files" aria-label="Project files">
-            <div className="line"><h2>Files</h2><span>{files.length} / {limits.files}</span></div>
+            <div className="line"><h2>Files</h2><span>{files.length}</span></div>
             <div className="ws-group">
-              <button className="thin" disabled={locked || files.length >= limits.files}
+              <button className="thin" disabled={locked}
                 onClick={() => {show({...session, saved: blank}); requestAnimationFrame(() => pathInput.current?.focus())}}><FilePlus2/>New file</button>
               <input hidden ref={filePicker} type="file" multiple onChange={e => {
                 importFiles(Array.from(e.target.files || [])); e.target.value = ""
               }}/>
               <input hidden type="file" multiple ref={el => { if (el) el.setAttribute("webkitdirectory", "") }} id="ws-folder-picker" onChange={e => {importFiles(Array.from(e.target.files || [])); e.target.value = ""}}/>
-              <button className="thin" disabled={locked || files.length >= limits.files} onClick={() => openImporter(document.getElementById("ws-folder-picker") as HTMLInputElement | null)}>Import folder</button>
+              <button className="thin" disabled={locked} onClick={() => openImporter(document.getElementById("ws-folder-picker") as HTMLInputElement | null)}>Import folder</button>
               <button className="thin" title="Add UTF-8 text files without overwriting existing files"
-                disabled={locked || files.length >= limits.files} onClick={() => openImporter(filePicker.current)}><Upload/>Import</button>
+                disabled={locked} onClick={() => openImporter(filePicker.current)}><Upload/>Import</button>
             </div>
             {files.length ? <div className="ws-list">
-              {files.map(f => <button key={f.path} disabled={locked} title={f.path} aria-current={saved.path === f.path ? "true" : undefined}
-                onClick={() => run("Opening file…", async () => show({...session, saved: await readFile(project.project_id, f.path)}))}>
-                <FileCode2/><span>{f.path}</span>
-              </button>)}
+              <FileTree key={project_id} folder={tree} selected={saved.path} locked={locked}
+                onOpen={f => run("Opening file…", async () => show({...session, saved: await readFile(project.project_id, f.path)}))}/>
             </div> : <p>Enter a file name and start typing, or import UTF-8 text files.</p>}
           </section>
           <section className="ws-editor" aria-label="File editor">
@@ -345,7 +385,7 @@ export default function Workspace() {
             <label className="ws-recovery-toggle"><input type="checkbox" checked={recoverEnabled && recoveryScope === project_id} disabled={!!task || recovery?.projectId === project_id} onChange={e => {setRecoveryScope(e.target.checked ? project_id : undefined); setRecoverEnabled(e.target.checked); if (!e.target.checked) clearRecovery()}}/> Keep an unsaved draft in this tab for reload recovery. Closing the tab may remove it. Stored only in this browser, never uploaded automatically.</label>
             <div className="ws-group ws-bottom">
               <span role="status">{task || (preview ? "Static HTML and linked project CSS only. Scripts, forms and network access are disabled." :
-                <>{dirty ? "Unsaved" : saved.revision ? "Revision " + saved.revision : "New file"} · <span className={bytes > limits.bytes ? "ws-over" : ""}>{bytes.toLocaleString()} B / 64 KiB</span></>)}</span>
+                <>{dirty ? "Unsaved" : saved.revision ? "Revision " + saved.revision : "New file"} · <span>{bytes.toLocaleString()} B</span></>)}</span>
               {!preview && <>
                 {dirty && <><button className="thin" onClick={async () => { try { await navigator.clipboard.writeText(edit.content) } catch { window.prompt("Copy draft text", edit.content) } }}>Copy draft</button>
                 <button className="thin" onClick={() => { const url = URL.createObjectURL(new Blob([edit.content], {type: "text/plain;charset=utf-8"})); const a = document.createElement("a"); a.href = url; a.download = path.split("/").pop() || "draft.txt"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000) }}>Download draft</button>
@@ -357,13 +397,13 @@ export default function Workspace() {
                   })
                   else { if (!recovery) clearRecovery(); show(session) }
                 }}>Discard</button></>}
-                <button className="primary" disabled={!!task || !dirty || !path || bytes > limits.bytes} onClick={save}><Save/>Save</button>
+                <button className="primary" disabled={!!task || !dirty || !path} onClick={save}><Save/>Save</button>
               </>}
             </div>
           </section>
         </div>
       </>}
     </section>
-    <footer><LockKeyhole/>{projects.length} / {limits.projects} projects · {limits.files} files per project · 64 KiB per UTF-8 file</footer>
+    <footer><LockKeyhole/>{projects.length} projects · No RECURSE storage quotas; hosting and browser limits apply</footer>
   </div>
 }
