@@ -27,7 +27,7 @@ export default function ToolsPage(){
    const request=mode==="flow"?{name:"lab_analyze_flow",arguments:JSON.parse(flow)}:{name:"lab_compare_text",arguments:{before,after}}
    const response=await fetch("/api/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request),cache:"no-store"})
    const body=await response.json()
-   if(!response.ok)throw Error(body.error||"Unable to run tool")
+   if(!response.ok)throw Error(body && typeof body==="object" && "error" in body && typeof body.error==="string" ? body.error : "Unable to run tool")
    setResult(JSON.stringify(body,null,2));setStatus("Finished. These results describe only the supplied inputs.")
   }catch(e){setResult("");setStatus(e instanceof Error?e.message:"Unable to run tool")}
   finally{setBusy(false)}

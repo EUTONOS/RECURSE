@@ -5,6 +5,7 @@ import {Check, CodeXml, Copy, Download, Eye, FileCode2, FilePlus2, Folder, Folde
 import {portableArchiveName, validWorkspacePath, validateWorkspaceImportPaths, validateWorkspacePaths, workspaceLimits as limits, type WorkspaceDocument, type WorkspaceFile, type WorkspaceProject} from "../lib/workspace-contract"
 import {projectZip, staticPreview} from "../lib/project-export"
 import {parseRecovery, recoveryKey, type RecoveryDraft} from "../lib/workspace-recovery"
+import type {DeploymentStatus, DeploymentVersion} from "../lib/workspace-publish"
 import {workspaceTree, type WorkspaceFolder} from "../lib/workspace-tree"
 import "./workspace.css"
 
@@ -77,6 +78,8 @@ function formatBytes(bytes: number) {
 export default function Workspace() {
   const [session, setSession] = useState<Session>()
   const [draft, setDraft] = useState<Draft>()
+  const [deployments,setDeployments] = useState<DeploymentStatus>()
+  const [selectedDeployment,setSelectedDeployment] = useState<string>()
   const [preview, setPreview] = useState<ReturnType<typeof staticPreview>>()
   const [task, setTask] = useState("Opening projects…")
   const [error, setError] = useState("")
@@ -128,6 +131,15 @@ export default function Workspace() {
       sessionStorage.setItem(recoveryKey(project_id), JSON.stringify({projectId: project_id, basePath: saved.path, baseRevision: saved.revision, path: edit.path, content: edit.content}))
     } catch { setRecoverEnabled(false); setError("Browser draft recovery is unavailable. Copy or download your draft.") }
   }, [recoverEnabled, recoveryScope, project_id, dirty, saved.path, saved.revision, edit.path, edit.content, recovery])
+  useEffect(() => {
+    setDeployments(undefined); setSelectedDeployment(undefined)
+    if (!project_id) return
+    const controller = new AbortController()
+    api<DeploymentStatus>("deploy_status", {project_id}, controller.signal)
+      .then(status => { if (!controller.signal.aborted) setDeployments(status) })
+      .catch(error => { if (!controller.signal.aborted) setError(message(error)) })
+    return () => controller.abort()
+  }, [project_id])
   function clearRecovery(id = project_id) {
     if (id) { try { sessionStorage.removeItem(recoveryKey(id)) } catch { /* Storage may be unavailable. */ } }
     setRecovery(undefined)
@@ -226,6 +238,25 @@ export default function Workspace() {
         try { await write(file, 0) }
         catch (e) { throw Error(`Imported ${index} of ${entries.length}. ${file.path} · ${message(e)}. Select only the remaining files to retry.`) }
       }
+    })
+  }
+  const selectedRelease = deployments?.deployments.find(d=>d.deployment_id===selectedDeployment)
+  const entry = files.find(f=>f.path===saved.path && /\.html?$/i.test(f.path)) || files.find(f=>f.path==='index.html') || files.find(f=>/\.html?$/i.test(f.path))
+  function fetchDeployments() {
+    void run("Checking publications…",async()=>setDeployments(await api<DeploymentStatus>("deploy_status",{project_id})))
+  }
+  function makeRuntimePreview() {
+    if (!entry || !project_id || locked) return
+    void run("Preparing runnable preview…",async()=>{
+      const {deployment}=await api<{deployment:DeploymentVersion}>("preview",{project_id,path:entry.path,expected_revision:entry.revision})
+      setDeployments(await api<DeploymentStatus>("deploy_status",{project_id}))
+      setSelectedDeployment(deployment.deployment_id)
+    })
+  }
+  function activateRuntime(rollback: boolean) {
+    if (!selectedRelease || !deployments || !project_id || locked || !window.confirm(rollback?"Restore this previously published version?":"Publish the selected immutable preview to your private project URL?")) return
+    void run(rollback?"Restoring version…":"Publishing project…",async()=>{
+      setDeployments(await api<DeploymentStatus>(rollback?"rollback":"publish",{project_id,deployment_id:selectedRelease.deployment_id,expected_active:deployments.active_deployment||""}))
     })
   }
   function bundle(download: boolean) {
@@ -347,6 +378,22 @@ export default function Workspace() {
             <button className="thin" disabled={!!task} onClick={() => clearRecovery()}>Discard recovery</button>
           </div>
         </div>}
+        <section className="ws-deployment" aria-label="Project publishing">
+          <div className="ws-group"><h2>Run &amp; publish</h2><button className="thin" disabled={locked} onClick={fetchDeployments}><RefreshCw/>Status</button>
+            <button className="thin" disabled={locked||!entry} onClick={makeRuntimePreview}>Prepare runnable preview</button>
+            {deployments?.live_path&&<a className="primary ws-play" href={deployments.live_path} target="_blank" rel="noopener noreferrer">Play published project</a>}</div>
+          <p>Private self-contained HTML apps only. Scripts run in an isolated browser frame; external assets, network requests and persistent browser storage are not supported. Save the entry file before creating a preview.</p>
+          {entry&&<p>Entry: <code>{entry.path}</code> · revision {entry.revision}</p>}
+          {!!deployments?.deployments.length&&<div className="ws-group">
+            <label htmlFor="ws-version">Version</label>
+            <select id="ws-version" className="ws-input" value={selectedDeployment||""} disabled={locked} onChange={e=>setSelectedDeployment(e.target.value||undefined)}>
+              <option value="">Choose a snapshot</option>{deployments.deployments.map(d=><option key={d.deployment_id} value={d.deployment_id}>{d.path} · rev {d.revision}{d.deployment_id===deployments.active_deployment?" (live)":d.published_at!==null?" (published)":" (preview)"}</option>)}
+            </select>
+            {selectedRelease&&<><a className="thin ws-play" href={selectedRelease.preview_path} target="_blank" rel="noopener noreferrer">Open preview</a>
+              <button className="thin" disabled={locked||selectedRelease.deployment_id===deployments.active_deployment} onClick={()=>activateRuntime(false)}>Publish selected</button>
+              {selectedRelease.published_at!==null&&<button className="thin" disabled={locked||selectedRelease.deployment_id===deployments.active_deployment} onClick={()=>activateRuntime(true)}>Restore version</button>}</>}
+          </div>}
+        </section>
         <div className="ws-body">
           <section className="ws-files" aria-label="Project files">
             <div className="line"><h2>Files</h2><span>{files.length}</span></div>
@@ -374,7 +421,7 @@ export default function Workspace() {
                   onChange={e => setDraft({...edit, path: e.target.value})}/>}
               <button className="thin" disabled={!!task || (!files.length && !dirty)}
                 onClick={() => preview ? setPreview(undefined) : bundle(false)}>
-                {preview ? <><CodeXml/>Editor</> : <><Eye/>Preview</>}
+                {preview ? <><CodeXml/>Editor</> : <><Eye/>Static preview</>}
               </button>
             </div>
             {preview ? <iframe title="Static HTML preview" sandbox="" referrerPolicy="no-referrer" srcDoc={preview.html}/> :

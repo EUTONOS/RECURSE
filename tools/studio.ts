@@ -10,7 +10,8 @@ export async function studioOpen(db:D1Database,owner:string,args:Record<string,u
  let revision=0
  let document={version:1,title:project.name,variants:[{id:'A',title:'Option A',summary:'Keep the current approach'},{id:'B',title:'Option B',summary:'Explore an alternative'}],selected:'A',comment:''}
  try{
-  const x=await workspaceCall(db,owner,'workspace_read',{project_id:id,path}) as {file:{revision:number,content:string}}
+  const x=await workspaceCall(db,owner,'workspace_read',{project_id:id,path})
+  if(!('file' in x)||!x.file||!('content' in x.file)||typeof x.file.content!=='string'||typeof x.file.revision!=='number')throw Error('Studio document could not be read.')
   const parsed=JSON.parse(x.file.content)
   if(parsed && parsed.version===1 && typeof parsed.title==='string' && parsed.title.length<=120 && Array.isArray(parsed.variants) && parsed.variants.length<=12 && parsed.variants.every((v:unknown)=>!!v&&typeof v==='object'&&typeof (v as any).id==='string'&&typeof (v as any).title==='string'&&typeof (v as any).summary==='string') && typeof parsed.selected==='string' && typeof parsed.comment==='string' && parsed.comment.length<=3000){
    document=parsed;revision=x.file.revision

@@ -1,5 +1,6 @@
 import { bodyErrorResponse, readBody } from './request.ts'
 import { validWorkspacePath, workspaceLimits as limits } from './workspace-contract.ts'
+import {publicationTools, publicationCall, PublishError} from './workspace-publish.ts'
 import type { WorkspaceDocument, WorkspaceFile, WorkspaceProject } from './workspace-contract.ts'
 
 type Input = Record<string, unknown>
@@ -44,7 +45,8 @@ export const workspaceTools = [
       expected_revision: { type: 'integer', minimum: 0, description: 'Use 0 for a new path or the current file revision to replace it.' }
     }, ['project_id', 'path', 'content', 'expected_revision']),
     annotations: { ...create, destructiveHint: true }
-  }
+  },
+  ...publicationTools
 ]
 
 class WorkspaceError extends Error {
@@ -57,7 +59,7 @@ class WorkspaceError extends Error {
 
 // D1 errors can include SQL or bound values. Only expose our own fixed messages.
 function safeError(error: unknown) {
-  if (error instanceof WorkspaceError) return error
+  if (error instanceof WorkspaceError || error instanceof PublishError) return error
   // Report known provider size failures without exposing SQL or bound values.
   if (error instanceof Error && /SQLITE_TOOBIG|string or blob too big|row (?:is )?too (?:big|large)/i.test(error.message))
     return new WorkspaceError('file exceeds the storage provider’s size limit. Split the file and retry.', 413)
@@ -235,9 +237,10 @@ async function deleteProject(db: D1Database, owner: string, args: Input) {
   return { deleted: true, project_id: id }
 }
 
-async function dispatch(db: D1Database, owner: string, name: string, args: Input, dashboard: boolean) {
+async function dispatch(db: D1Database, owner: string, name: string, args: Input, dashboard: boolean, origin: string) {
   if (!owner?.trim()) throw new WorkspaceError('requires sign-in.', 401)
   if (!object(args)) throw new WorkspaceError('requires an arguments object.')
+  if (publicationTools.some(t=>t.name===name)) return publicationCall(db, owner, name, args, origin)
   switch (name) {
     case 'workspace_create': return createProject(db, owner, args)
     case 'workspace_update': return updateProject(db, owner, args)
@@ -257,9 +260,9 @@ async function dispatch(db: D1Database, owner: string, name: string, args: Input
   throw new WorkspaceError('operation is not supported.')
 }
 
-export async function workspaceCall(db: D1Database, owner: string, name: string, args: Input) {
+export async function workspaceCall(db: D1Database, owner: string, name: string, args: Input, origin = '') {
   try {
-    return await dispatch(db, owner, name, args, false)
+    return await dispatch(db, owner, name, args, false, origin)
   } catch (error) {
     throw safeError(error)
   }
@@ -279,7 +282,7 @@ export async function workspaceRoute(req: Request, db: D1Database, owner: string
     if (!object(body) || typeof body.name !== 'string' || !object(body.arguments))
       throw new WorkspaceError('requires a name and arguments object.')
     fields(body, 'name', 'arguments')
-    return json(await dispatch(db, owner, body.name, body.arguments, true))
+    return json(await dispatch(db, owner, body.name, body.arguments, true, new URL(req.url).origin))
   } catch (error) {
     const requestError = bodyErrorResponse(error)
     if (requestError) return requestError

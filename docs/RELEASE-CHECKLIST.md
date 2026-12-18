@@ -18,7 +18,7 @@ The dependency versions match the 2.2.3 preview. Recheck advisories before deplo
 ## Real product smoke test (not replaced by local tests)
 
 - [ ] A user on an eligible account creates a different, private Site using the exact candidate ZIP; database and plugin are newly provisioned; dashboard starts empty.
-- [ ] Install/connect own plugin; check start_review with five fixed and four automatic modes plus Persistent, submit/resume, final_review, reference check and workspace tools (including `workspace_update`). Verify the start tool schema includes the required lane and start_key fields.
+- [ ] Install/connect own plugin; check start_review with five fixed and four automatic modes plus Persistent, submit/resume, final_review, reference check and workspace tools (including `workspace_update`, `workspace_preview`, `workspace_publish`, `workspace_deploy_status` and `workspace_rollback`). Verify the start tool schema includes the required lane and start_key fields.
 - [ ] Try Medium (2/2), High (3/3), Extra High (4/4), PRO (5/5), Ultra (7/7) and Auto. Try Persistent with unfinished work, blocker recovery and a closing check that reopens work. Inspect the returned workflow. Test one research lead and one coding plan/build/test review. Confirm selecting the plugin without a depth prefix uses Auto, and an ordinary unselected message does not start a run.
 - [ ] Simulate an intentionally interrupted review, resume in the original chat, recover a final assignment once, and test overlapping separate chats. Verify no duplicated check-ins or cross-run progression.
 - [ ] Watch an Ultra run change passes. Confirm timers freeze, a reload restores the latest run, and the next run replaces it. Check Medium has no measured duration. Verify usage, history filters, older timelines and recovery.
@@ -26,5 +26,7 @@ The dependency versions match the 2.2.3 preview. Recheck advisories before deplo
 - [ ] Check the workspace registry: create a described project, edit its description, navigate nested folders, import/export a large UTF-8 file, and verify existing files survive the migration.
 - [ ] Install/mention the same owned plugin on phone and desktop in supported ChatGPT/Codex surfaces. Confirm actual fresh conversations see the current tool schema and stage progression; record any model/client refusal, omission, or approval requirements.
 - [ ] Sign out/verify private access gate; another signed-in account must not be able to view or use the instance. Do not share its private plugin or credentials.
+
+- [ ] Test a private runnable HTML app: exact preview revision, script interaction in sandbox, live link, rollback, and denial of another owner or a cross-origin app API call.
 
 Only after these checks, the maintainer's approval, and license clearance should the source be labeled a stable production release. Local tests cannot certify agent adherence, full client availability or output quality.

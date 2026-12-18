@@ -5,7 +5,8 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
-    if (["/mcp","/api/reviews","/api/workspace","/api/references","/api/tools"].includes(new URL(request.url).pathname)) return route(request,env.DB);
+    const path = new URL(request.url).pathname;
+    if (["/mcp","/api/reviews","/api/workspace","/api/references","/api/tools"].includes(path) || path.startsWith("/play/") || path.startsWith("/preview/")) return route(request,env.DB);
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.

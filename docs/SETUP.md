@@ -88,3 +88,7 @@ To update, give a Site-capable agent the new source and ask it to apply it to **
 To uninstall, disconnect your **RECURSE** plugin in Plugins. Unpublish or delete your own Site only when you are ready; deleting it can remove the stored history and files. Export anything important first.
 
 Official platform guides: [ChatGPT Sites](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites) · [Host an MCP plugin on a Site](https://help.openai.com/en/articles/20001547-hosting-a-plugin-with-chatgpt-sites) · [ChatGPT plugins](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt).
+
+## Publish a workspace app directly from Instant
+
+After installing and connecting your own RECURSE plugin, select RECURSE in an Instant conversation and ask: **Preview and publish my saved workspace app, then give me the link.** The agent can snapshot self-contained HTML, activate the exact version, verify deployment status and return a private play URL. No additional plugin is needed. The private link requires sign-in and runs inside the RECURSE Site; external resources, persistent browser storage and server-side code are not supported.

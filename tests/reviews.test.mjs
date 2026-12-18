@@ -7,7 +7,7 @@ import {levels,afterSelection} from "../lib/review-profiles.ts"
 function storage(workspace=false){
  const sql=new DatabaseSync(':memory:')
  sql.exec(readFileSync(new URL('../drizzle/0000_aberrant_gunslinger.sql',import.meta.url),'utf8'))
- if(workspace)for(const file of ['0001_workspace.sql','0002_clammy_bastion.sql'])sql.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'))
+ if(workspace)for(const file of ['0001_workspace.sql','0002_clammy_bastion.sql','0003_fair_jackpot.sql'])sql.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'))
  const wrap=(q,a=[])=>({bind:(...b)=>wrap(q,b),run:async()=>({meta:q.run(...a)}),first:async()=>q.get(...a),all:async()=>({results:q.all(...a)})})
  return {prepare:s=>wrap(sql.prepare(s)),batch:async qs=>Promise.all(qs.map(q=>q.run())),sql}
 }
@@ -27,7 +27,7 @@ function connect(db,owner='person1',time=10000){
 test('discovery, tool descriptions and session isolation',async()=>{
  const db=storage(), u=connect(db),v=connect(db,'person2'), anon=connect(db,'')
  assert.deepEqual((await u.rpc('server/discover')).supportedVersions,['2026-07-28'])
- assert.deepEqual((await u.rpc('tools/list')).tools.map(t=>t.name).sort(),['start_review','submit_review','final_review','workspace_list','workspace_read','workspace_write','workspace_create','workspace_update','check_references','lab_analyze_flow','lab_compare_text','studio_open'].sort())
+ assert.deepEqual((await u.rpc('tools/list')).tools.map(t=>t.name).sort(),['start_review','submit_review','final_review','workspace_list','workspace_read','workspace_write','workspace_create','workspace_update','workspace_preview','workspace_publish','workspace_deploy_status','workspace_rollback','check_references','lab_analyze_flow','lab_compare_text','studio_open'].sort())
  assert.ok((await u.rpc('initialize')).capabilities.tools)
  const r=await u.invoke('start_review',start)
  assert.match(await v.error('submit_review',pass(r,1)),/not found/)
@@ -203,7 +203,7 @@ test('dashboard-only diagnostics count retries, bad tickets, conflicting actions
  const late=connect(db,'person1',70000000)
  assert.deepEqual(await late.submit({action:'resume',command:'resume',run_id:start.run_id}),step)
  const [row]=await (await late.log()).json()
- assert.equal(row.diagnostics.version,'2.4.6')
+ assert.equal(row.diagnostics.version,'2.4.7')
  assert.equal(row.diagnostics.automatic,false)
  for(const key of ['retry','missing','conflict','stale','resume'])assert.equal(row.diagnostics[key],1)
  assert.equal(row.diagnostics.last,'resume')

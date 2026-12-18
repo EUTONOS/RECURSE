@@ -55,7 +55,7 @@ test('MCP and dashboard share private files across sessions without exposing con
   const db = storage(t)
   const { mcp } = client(db)
   const { web } = client(db)
-  assert.deepEqual(workspaceTools.map(tool => tool.name), ['workspace_create', 'workspace_update', 'workspace_list', 'workspace_read', 'workspace_write'])
+  assert.deepEqual(workspaceTools.map(tool => tool.name), ['workspace_create', 'workspace_update', 'workspace_list', 'workspace_read', 'workspace_write', 'workspace_preview', 'workspace_publish', 'workspace_deploy_status', 'workspace_rollback'])
   assert.ok(workspaceTools.every(tool => !tool.inputSchema.additionalProperties))
   assert.ok(workspaceTools.find(tool => tool.name === 'workspace_write').inputSchema.required.includes('expected_revision'))
   const { project } = await mcp('workspace_create', { name: " Alice's demo " })

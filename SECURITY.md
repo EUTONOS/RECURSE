@@ -21,3 +21,7 @@ Contact the repository maintainer privately before publicly disclosing specific 
 ## Release boundaries
 
 Public source releases must not contain the maintainer's hosted project ID, plugin ID, deployment URL, runtime credentials, personal data, Git history, local storage databases, or generated caches. Export a fresh sanitized tree and review it before any GitHub push. Do not mirror the private Site source repository.
+
+## Private runnable project hosting
+
+A preview snapshots a saved HTML revision. Publishing changes only the project's active snapshot; both preview and live routes require the owner identity. The player is separate from the dashboard DOM and uses an iframe sandbox plus an HTTP CSP sandbox with scripts enabled but same-origin access, forms, popups, network APIs, external resources and workers disabled. A project is still untrusted browser code: do not run hostile code, and do not assume an opaque frame prevents all browser navigation or resource abuse. Never embed credentials. The published link is private, not a public deployment or a separate ChatGPT Site. Inspect the exact preview before promoting it; changing workspace files does not update the live version automatically.

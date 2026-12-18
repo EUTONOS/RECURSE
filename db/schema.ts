@@ -21,6 +21,7 @@ export const workspaceProjects = sqliteTable("workspace_projects", {
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   metadataUpdated: integer("metadata_updated").notNull().default(0),
+  activeRelease: text("active_release"),
   created: integer("created").notNull()
 }, t => [uniqueIndex("workspace_owner_name").on(t.owner, t.name)]);
 
@@ -33,3 +34,15 @@ export const workspaceFiles = sqliteTable("workspace_files", {
   updated: integer("updated").notNull(),
   content: text("content").notNull()
 }, t => [primaryKey({ columns: [t.projectId, t.path] })]);
+
+export const workspaceReleases = sqliteTable("workspace_releases", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull().references(() => workspaceProjects.id, { onDelete: "cascade" }),
+  path: text("path").notNull(),
+  sourceRevision: integer("source_revision").notNull(),
+  bytes: integer("bytes").notNull(),
+  sha256: text("sha256").notNull(),
+  created: integer("created").notNull(),
+  publishedAt: integer("published_at"),
+  content: text("content").notNull()
+}, t => [uniqueIndex("workspace_release_revision").on(t.projectId,t.path,t.sourceRevision)]);

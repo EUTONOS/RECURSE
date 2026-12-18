@@ -125,3 +125,10 @@
   .ws-project-grid { padding: 0 12px 12px }
   .ws-panel > .ws-project-description { padding-inline: 12px }
 }
+
+.ws-deployment {padding: 14px 22px; border-top: 1px solid var(--line); background: #f8f9fd}
+.ws-deployment h2 {font-size: 1rem; margin-right:auto}
+.ws-deployment p {font-size:.85rem;color:var(--muted);line-height:1.45;margin:8px 0;overflow-wrap:anywhere}
+.ws-deployment .ws-input {min-width:160px; max-width:100%}
+.ws-play {display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+@media(max-width:660px){.ws-deployment{padding:13px 12px}.ws-deployment .ws-input{flex:1 0 100%}}

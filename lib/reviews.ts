@@ -1,3 +1,4 @@
+import {publicationRoute} from './workspace-publish.ts'
 import { workspaceCall, workspaceRoute, workspaceTools } from './workspace.ts'
 import { researchCall, researchTools } from './research.ts'
 import { labCall, labTools } from '../tools/lab.ts'
@@ -14,7 +15,7 @@ type Run = {
   id:string; owner:string; profile:string; kind:string; step:number; state:string; token:string;
   prev:string; fingerprint:string; signal:string; started:number; updated:number; checkpoints:string;
 }
-const guidance='Only when @RECURSE selected. Honor depth; Ultra/Persistent opt-in. per/pers/persistent/persistence = Persistent. Pass 1 before start_review. Generate questions each pass ('+rangeGuide+', Persistent like PRO). Investigate all. Persistent: generate at least 2 follow-up questions, research and investigate them, and pursue unexpected discoveries. After pending call submit_review or final_review when Persistent complete. Follow closing check. Resume in original chat.'
+const guidance='Only when @RECURSE selected. Honor depth; Ultra/Persistent opt-in (per/pers/persistent/persistence). Pass 1 before start_review; '+rangeGuide+'. Persistent like PRO: at least 2 follow-up questions; research and investigate them; pursue unexpected discoveries. Investigate all. Pending: submit_review or final_review when Persistent complete. Do closing check. Resume original chat. Publish: workspace_preview, workspace_deploy_status, workspace_publish, status; return live URL.'
 const version='2026-07-28'
 const ttl=24*60*60*1000
 const id=()=>crypto.randomUUID().replaceAll('-','')
@@ -243,6 +244,7 @@ async function usage(db:D1Database,owner:string,since:number):Promise<UsageStats
 function json(x:unknown,status=200){return Response.json(x,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})}
 export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
   const url=new URL(req.url), owner=req.headers.get('oai-authenticated-user-id')
+  if(url.pathname.startsWith('/play/')||url.pathname.startsWith('/preview/'))return publicationRoute(req,db,owner)
   if(url.pathname==='/api/tools') {
     if(!owner)return json({error:'Sign in to use RECURSE.'},401)
     if(req.method!=='POST')return json({error:'Method not allowed.'},405)
@@ -346,7 +348,7 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
     // never change review progress. Export and removal are dashboard-only.
     if((project||studio)&&!db)return error('Project storage is unavailable.')
     try{
-      const result=research?await researchCall(name,args):project?await workspaceCall(db!,owner,name,args):lab?labCall(name,args):await studioOpen(db!,owner,args)
+      const result=research?await researchCall(name,args):project?await workspaceCall(db!,owner,name,args,url.origin):lab?labCall(name,args):await studioOpen(db!,owner,args)
       if(studio){const opened=result as Awaited<ReturnType<typeof studioOpen>>;return rpc({content:[{type:'text',text:'RECURSE Studio opened for project '+opened.project_id+'. The user can submit a saved decision in the interactive UI. If no UI appears, use workspace_read on '+opened.path+' after the user edits it.'}],structuredContent:opened})}
       return rpc({content:[{type:'text',text:JSON.stringify(result)}]})
     }catch(e){
