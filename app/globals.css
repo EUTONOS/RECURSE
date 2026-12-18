@@ -31,7 +31,7 @@ main{padding:40px 0 32px}
 h1{font-weight:670;letter-spacing:-.045em;font-size:clamp(1.95rem,3vw,2.5rem);line-height:1.13}
 p{color:var(--muted);font-size:1rem;line-height:1.55}
 .heading p{margin:8px 0 22px}
-.profiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.profiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
 .profile,.panel{border-radius:17px;box-shadow:0 2px 4px #18184804,0 4px 16px #23245703;border:1px solid var(--line);background:#fff}
 .profile{display:flex;align-items:flex-start;justify-content:space-between;flex-direction:column;position:relative;padding:18px 17px;height:154px;isolation:isolate;overflow:hidden;text-align:left;transition:border-color .18s,background .18s,box-shadow .18s}
 .profile:hover{border-color:var(--tone)}

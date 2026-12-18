@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 286" width="840" height="286" role="img" aria-labelledby="title desc">
+  <title id="title">RECURSE tracker example for an Ultra coding task</title>
+  <desc id="desc">Pass 4 of 7 is checking recovery. Passes 2 and 3 took 18 and 32 seconds. Pass 4 has been open for 9 seconds. The illustrated usage figures are sample data.</desc>
+  <defs>
+    <linearGradient id="live" x2="1" y2="0">
+      <stop stop-color="#4337c2"/><stop offset="1" stop-color="#7554e8"/>
+    </linearGradient>
+    <path id="bar" d="M0 0H103L114 21 103 42H0L11 21Z"/>
+    <path id="check" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M0 0l4 4 8-9"/>
+  </defs>
+  <rect x="1" y="1" width="838" height="284" rx="17" fill="white" stroke="#dce0ec"/>
+  <path d="M2 199H838V268Q838 284 822 284H18Q2 284 2 268Z" fill="#f7f8fe"/>
+  <path stroke="#dce0ec" d="M1 199H839M170 218v47m160-47v47m160-47v47m160-47v47"/>
+  <g font-family="DejaVu Sans, sans-serif" fill="#1a1e31" font-size="14">
+    <text x="26" y="29" fill="#626a7f">Latest run · Example</text>
+    <text x="26" y="60" font-size="25" font-weight="bold">Ultra · Coding</text>
+    <text x="814" y="29" fill="#626a7f" text-anchor="end">Tracked</text>
+    <text x="814" y="60" text-anchor="end" font-weight="bold" font-size="25">0:59</text>
+    <circle cx="34" cy="82" r="6" fill="#5847dd" stroke="#ebe8ff" stroke-width="4"/>
+    <text x="50" y="87" fill="#424863" font-size="15">Pass 4 of 7 · Exercise recovery</text>
+    <g transform="translate(26 104)" fill="#077870">
+      <path d="M10 0H103L114 21 103 42H10Q0 42 0 32V10Q0 0 10 0Z"/>
+      <use href="#bar" x="112"/><use href="#bar" x="224"/>
+      <use href="#bar" x="336" fill="url(#live)"/>
+      <use href="#bar" x="448" fill="#e9ebf4"/><use href="#bar" x="560" fill="#e9ebf4"/>
+      <path fill="#e9ebf4" d="M672 0H778Q788 0 788 10V32Q788 42 778 42H672L683 21Z"/>
+      <use href="#check" x="17" y="21"/><use href="#check" x="135" y="21"/><use href="#check" x="247" y="21"/>
+      <g text-anchor="middle" font-weight="bold" fill="white">
+        <text x="61" y="26">Pass 1</text><text x="179" y="26">Pass 2</text><text x="291" y="26">Pass 3</text><text x="393" y="26">Pass 4</text>
+        <g fill="#596179"><text x="505" y="26">Pass 5</text><text x="617" y="26">Pass 6</text><text x="734" y="26">Pass 7</text></g>
+        <g fill="#1a1e31" font-size="16">
+          <text x="53" y="70" fill="#626a7f" font-weight="normal">Start</text><text x="169" y="70">0:18</text><text x="281" y="70">0:32</text>
+          <text x="393" y="70" fill="#5141ce">0:09</text>
+          <g fill="#737991"><text x="505" y="70">—</text><text x="617" y="70">—</text><text x="734" y="70">—</text></g>
+        </g>
+      </g>
+    </g>
+    <text x="26" y="237" font-weight="bold" font-size="17">Usage</text><text x="26" y="258" fill="#626a7f">Last 30 days</text>
+    <g fill="#626a7f" text-anchor="middle">
+      <text x="250" y="232">Runs</text><text x="410" y="232">Top mode</text><text x="570" y="232">Avg. tracked</text><text x="744" y="232">Final sent</text>
+      <g font-size="19" font-weight="bold" fill="#1a1e31">
+        <text x="250" y="259">24</text><text x="410" y="259">PRO</text><text x="570" y="259">1:11</text><text x="744" y="259">83%</text>
+      </g>
+    </g>
+  </g>
+</svg>

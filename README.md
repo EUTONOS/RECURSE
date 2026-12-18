@@ -2,16 +2,16 @@
 
 **Make ChatGPT Instant think!**
 
-RECURSE is a ChatGPT plugin that asks the agent to work in multiple purposeful passes, not stop at its first attempt. It can follow new research leads, challenge a plan, review and test code, and reconcile the findings before answering.
+RECURSE asks ChatGPT to work in passes. Each pass builds on the last one. The model can follow a new lead, challenge an assumption, test a change or revise its answer. The dashboard shows when it checks back in.
 
-You create your own private RECURSE dashboard and plugin using ChatGPT Sites. Your review history and project files belong to your instance; the developer's Site and plugin are not shared.
+You create your own private dashboard and plugin with ChatGPT Sites. Your review history and project files stay in your instance.
 
 ## Install RECURSE
 
-> Public source preview: use private ChatGPT Sites only. Testing every account and client remains pending. See the [release checklist](docs/RELEASE-CHECKLIST.md).
+> **2.3.1 public source preview** · Use a private ChatGPT Site. Fresh-account testing is still pending. See the [release checklist](docs/RELEASE-CHECKLIST.md).
 
 1. Open a ChatGPT chat with access to **Sites** (an Extra High model is recommended for installation).
-2. Copy this prompt into the chat and send it:
+2. Copy this prompt into the chat and send it.
 
    ```text
    Install RECURSE for me from https://github.com/EUTONOS/RECURSE. Read the README and docs/SETUP.md and follow the installation instructions. Review the actual source, create a new private ChatGPT Site under my account with its own database and RECURSE plugin, run the checks, publish privately, and give me the dashboard link. Do not use anyone else's Site or credentials. Tell me only the steps I need to complete myself.
@@ -29,48 +29,80 @@ You need an eligible ChatGPT account with Site hosting and Site-hosted MCP plugi
 2. Type your prompt and hit send. If you want a specific review depth, type its word before your prompt. Otherwise, RECURSE chooses Auto.
 3. Open your dashboard to see the review's progress.
 
-| Type after selecting the plugin | Mode | Passes |
-|---|---|---:|
-| Your prompt alone, or `auto` followed by your prompt | Auto | 2–5 |
-| `med` or `medium` | Medium | 2 |
-| `high` | High | 3 |
-| `xhigh`, `extra` or `extra high` | Extra High | 4 |
-| `pro` | PRO | 5 |
+| Type after selecting RECURSE | Mode | Passes | Questions per pass |
+| --- | --- | ---: | ---: |
+| Your task alone or `auto` before it | Auto | 2–5 | Follows the selected depth |
+| `med` or `medium` | Medium | 2 | 2–5 |
+| `high` | High | 3 | 2–5 |
+| `xhigh`, `extra` or `extra high` | Extra High | 4 | 2–5 |
+| `pro` | PRO | 5 | 3–10 |
+| `ultra` | Ultra | 7 | 4–15 |
 
-For example, select the plugin, then send:
+Auto chooses Medium through PRO. Choose Ultra explicitly for the widest investigation and two extra verification passes.
+
+Try this after selecting RECURSE.
 
 ```text
 pro Review this code for bugs, then fix and test them.
 ```
 
-This requests five passes. The agent chooses a workflow for your task and follows the additional assignments from RECURSE. You do not need to type an ampersand or add custom instructions. Select the plugin for each message you want reviewed; normal messages do not activate it. Use `auto` before your prompt if the first word would otherwise look like a depth command.
+PRO asks for five passes. Select RECURSE for each message you want reviewed. Use `auto` if the task itself begins with a depth word, as in `auto High school admissions requirements`.
+
+## How the passes work
+
+Each pass asks the model to investigate **every question it generates**. It chooses how deep to go, pursues relevant follow-ups and identifies any gaps it could not resolve. Several questions can share one experiment or source. A thought experiment helps the model predict what should happen when one assumption changes. It should check that prediction against evidence.
+
+For example, a checkout service might retry a payment after a timeout. What if the first payment succeeded and only the reply was lost? A coding pass can use that scenario to design a regression test that checks for a duplicate charge.
+
+| Coding depth | How the work is divided |
+| --- | --- |
+| Medium | Inspect the system, then compare options, implement and review together. |
+| High | Inspect, choose and implement, then review separately. |
+| Extra High | Give the design comparison its own pass before implementation and review. |
+| PRO | Also test failures, recovery and regressions in a dedicated pass. |
+| Ultra | Challenge the architecture, implement in steps, test recovery and review the whole user path. Pass 6 tries to disprove the two assumptions that matter most. Pass 7 revises the result and explains what held up, changed or remains untested. |
+
+Research, debugging, planning, review and general tasks have their own assignments. Ultra can challenge research claims the same way it challenges design assumptions.
 
 ## Dashboard
 
+![Illustration of an Ultra coding run at pass four with three previous check-ins, a running timer and example 30-day usage](docs/images/run-tracker.svg)
+
+The newest run stays at the top of Home until the next one starts. Each timer stops at the next check-in. **Start** marks the end of pass 1. **Sent** marks delivery of the final assignment. Medium sends its final assignment immediately, so it has no measured interval.
+
+The usage strip covers runs started in the **last 30 days**. It shows the number of runs, most-used depth, average tracked time and percentage reaching the final prompt. The average includes runs that reached the final prompt with at least two check-ins. Open an older run in Recent activity to see its timeline and diagnostics.
+
+<details>
+<summary>Earlier mobile screenshots from version 2.2.3</summary>
+
 <p align="center">
   <img src="docs/images/dashboard-activity.webp" alt="RECURSE mobile dashboard with progress for Auto Extra High, High, PRO and Auto Medium reviews" width="320">
-  <img src="docs/images/dashboard-modes.webp" alt="Expanded How to use RECURSE module showing every depth and pass count" width="320">
+  <img src="docs/images/dashboard-modes.webp" alt="Earlier mode guide showing Medium through PRO" width="320">
 </p>
 
-The screenshots show actual recent activity and the expanded mode guide. A full bar indicates that the final assignment was sent. The screenshots do not show a private Site URL or recovery identifiers.
+These show the activity list and the expanded mode guide before Ultra and the live tracker.
 
-## What it gives the agent
+</details>
 
-- **Research:** Follow leads, check primary sources and independent corroboration, investigate discrepancies and alternatives.
-- **Coding and debugging:** Inspect the requirements, plan, implement changes when requested, test and review.
-- **Planning, review and general work:** Challenge assumptions, examine alternatives and failure scenarios, refine and reconcile.
-- **Reference checker:** Optional public DOI, PubMed and GitHub metadata checks, not a replacement for web search.
-- **Private workspace:** Explicitly request that the agent create, read or save text/code projects between chats. Edit and export files as a ZIP from the dashboard; you can publish them with a Site-capable agent.
-- **Dashboard:** Ten most recent runs, stage counts, diagnostics, and recovery prompts. If a review is interrupted, open its activity entry and copy the resume prompt into its original chat within 24 hours.
+## Other tools and workflows
+
+- **Research** follows leads and checks the evidence against independent sources and competing explanations.
+- **Debugging** compares possible causes, reproduces the issue and checks for regressions.
+- **Planning, review and general work** examine alternatives and failure scenarios.
+- The **reference checker** looks up public DOI, PubMed and GitHub metadata.
+- The **private workspace** lets the agent save text and code across chats on request. You can edit those files and export a ZIP from the dashboard.
+- **Recent activity** lists up to ten runs. To recover an interrupted run, select RECURSE in the original chat and send the resume prompt from its entry within 24 hours.
 
 ## What a full progress bar means
 
-A pass is a stage of work, not a separate thinking model. For example, 5/5 means RECURSE **sent** the final assignment. It does not verify the model's final work or hidden reasoning. RECURSE cannot force tool calls, change ChatGPT's internal reasoning limit, guarantee accuracy, or alter usage allowances. It relies on the selected model following the assignments with the tools available in that chat.
+The model does the first pass before it calls `start_review`. Each pending reply gives one assignment and asks the model to call `submit_review` with only a run ID and ticket. The model decides whether to call again. The final reply asks the model to finish the last assignment and answer directly.
 
-Review calls store depth, workflow, identifiers, timestamps and diagnostics—not the prompt or research notes. Optional workspace files are stored only when requested. See [security and privacy](SECURITY.md).
+A full bar such as 7/7 confirms delivery of the final prompt. RECURSE cannot independently verify the work, force another call, change the underlying model or increase its usage allowance.
+
+Review calls store depth, workflow, identifiers, timestamps and diagnostics. Prompts and research notes stay out of the review log. Optional workspace files are stored only when requested. See [security and privacy](SECURITY.md).
 
 ## Public preview
 
-This source preview is version **2.2.3**, based on the tested private 2.2.2 RECURSE deployment with a refreshed, audited dependency stack. The code is licensed under [MIT](LICENSE), with upstream notices retained. A full npm audit on December 17, 2026 reported zero known advisories in the updated lockfile; that is not a security guarantee. Fresh-account installation across clients still requires validation. Create your own private Site; do not expose the Worker directly or run its local development server on a network.
+Version **2.3.1** is a public source preview under the [MIT license](LICENSE) with upstream notices retained. Existing installations can [update their own Site](docs/SETUP.md#update-or-uninstall) without changing the database schema. Fresh-account setup across clients still needs validation. Keep the Site private and the local development server on loopback.
 
 [Setup and troubleshooting](docs/SETUP.md) · [Development](docs/DEVELOPMENT.md) · [Release notes](docs/RELEASE-NOTES.md) · [Release checklist](docs/RELEASE-CHECKLIST.md)

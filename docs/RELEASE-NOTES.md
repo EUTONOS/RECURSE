@@ -1,3 +1,25 @@
+# RECURSE 2.3.1 — public source preview
+
+December 18, 2026
+
+## New since 2.2.3
+
+- Select RECURSE and type `ultra` for seven passes. After the first five, the model tries to disprove up to two important claims or design assumptions. It then reconciles the evidence and reports what changed and what it could not verify. Auto still chooses Medium through PRO.
+- Each pass requests 2–5 questions for Medium through Extra High, 3–10 for PRO and 4–15 for Ultra. The model decides how deeply to investigate each question and follows up on findings. It compares predictions with observations in all six workflows.
+- Coding passes distinguish architecture, implementation, recovery tests and review. A thought experiment can suggest a test. Only an actual test can supply its result.
+- Home shows the latest run until another starts. It highlights the current assignment and freezes each measured time at the next check-in. Older timelines are available in Recent activity.
+- Usage shows 30-day totals, most-used depth, average tracked time and the share of runs that reached the final prompt. These measures use the existing records. They require no additional model calls.
+
+## Updating an existing installation
+
+Follow the [update steps](SETUP.md#update-or-uninstall) to keep your own Site, database and plugin. This update requires no new SQL migrations. The default activity endpoint still returns the recent list. The new dashboard and usage views require the same signed-in owner.
+
+The first check-in registers pass 1. Sending the final assignment ends tracking. Medium has no interval to time. Final prompt delivery cannot verify that the model finished the work. Recovery in the original chat remains available for 24 hours after the last progress update.
+
+The [release checklist](RELEASE-CHECKLIST.md) separates the automated checks from fresh-account testing.
+
+---
+
 # RECURSE 2.2.3 — public source preview
 
 - One ChatGPT plugin, named **RECURSE**. Select it with `@`; Auto is the default, and `med`, `high`, `xhigh` or `pro` select 2, 3, 4 or 5 passes. No custom instruction or separate personal skill is required.

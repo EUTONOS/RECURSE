@@ -1,14 +1,21 @@
-export const names = ["Medium", "High", "Extra High", "PRO"] as const;
+export const names = ["Medium", "High", "Extra High", "PRO", "Ultra"] as const;
+export const standardNames=names.slice(0,4)
+// Ultra is explicit and ends with two verification stages.
+export function passCount(profile:unknown):number {
+ const i=names.findIndex(name=>name===profile)
+ return i<0?0:profile==='Ultra'?7:i+2
+}
 export const levels=['med','high','xhigh','pro']
+export const fixedLevels=[...levels,'ultra']
 export const stages = ["Draft", "Challenge", "Verify", "Stress test", "Final audit"];
 
 // The picker is a ChatGPT control. Copy only the text to type after selection.
 // Explicit auto disambiguates tasks such as "High school admissions".
-const reserved=/^(auto|medium|med|high|xhigh|extra|pro|resume)(?=$|[\s:,–—]|-\s)/i
+const reserved=/^(auto|medium|med|high|xhigh|extra|pro|ultra|resume)(?=$|[\s:,–—]|-\s)/i
 export function afterSelection(mode:number,input:string){
   const body=input.trim()
   if(mode===-2)return {command:'resume',prompt:/^[a-f0-9]{32}$/i.test(body)?'resume '+body:''}
-  const command=mode===0?(reserved.test(body)?'auto':''):levels[mode-1]
+  const command=mode===0?(reserved.test(body)?'auto':''):fixedLevels[mode-1]
   return {command,prompt:body?[command,body].filter(Boolean).join(' '):''}
 }
 

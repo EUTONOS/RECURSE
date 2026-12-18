@@ -21,7 +21,7 @@ function connect(db,owner='person1',time=10000){
  }
  const invoke=async(name,args)=>{const r=await rpc('tools/call',{name,arguments:args});assert.ok(!r.isError,JSON.stringify(r));return r.structuredContent}
  const error=async(name,args)=>{const r=await rpc('tools/call',{name,arguments:args});assert.equal(r.isError,true);return r.content[0].text}
- const log=async()=>route(new Request('https://example.invalid/api/reviews',{headers:h}),db,time)
+ const log=async(view='')=>route(new Request('https://example.invalid/api/reviews?view='+view,{headers:h}),db,time)
  return {rpc,invoke,error,log,submit:a=>invoke('submit_review',a)}
 }
 test('discovery, tool descriptions and session isolation',async()=>{
@@ -116,8 +116,8 @@ test('picker messages copy only the task or leading mode and disambiguate common
 
 test('selected plugin supports automatic and fixed depths across all lanes, including recovery',async()=>{
  const schema=(await connect(storage()).rpc('tools/list')).tools[0].inputSchema.properties
- assert.deepEqual(schema.mode.enum,['med','high','xhigh','pro','auto_med','auto_high','auto_xhigh','auto_pro'])
- for(const lane of schema.lane.enum)for(const [i,mode] of schema.mode.enum.entries()){
+ assert.deepEqual(schema.mode.enum,['med','high','xhigh','pro','auto_med','auto_high','auto_xhigh','auto_pro','ultra'])
+ for(const lane of schema.lane.enum)for(const [i,mode] of schema.mode.enum.slice(0,8).entries()){
    const u=connect(storage()),total=i%4+2
    let row=await u.invoke('start_review',{lane,mode})
    assert.equal(row.lane,lane)
@@ -203,7 +203,7 @@ test('dashboard-only diagnostics count retries, bad tickets, conflicting actions
  const late=connect(db,'person1',70000000)
  assert.deepEqual(await late.submit({action:'resume',command:'resume',run_id:start.run_id}),step)
  const [row]=await (await late.log()).json()
- assert.equal(row.diagnostics.version,'2.2.3')
+ assert.equal(row.diagnostics.version,'2.3.1')
  assert.equal(row.diagnostics.automatic,false)
  for(const key of ['retry','missing','conflict','stale','resume'])assert.equal(row.diagnostics[key],1)
  assert.equal(row.diagnostics.last,'resume')
@@ -441,4 +441,145 @@ test('30-day cleanup is owner-scoped and does not remove runs at the exact bound
  await u.invoke('start_review',{mode:'high',lane:'general'})
  assert.equal(db.sql.prepare('SELECT id FROM reviews WHERE id=?').get(a.run_id),undefined)
  assert.ok(db.sql.prepare('SELECT id FROM reviews WHERE id=?').get(b.run_id))
+})
+
+test('Ultra explicitly schedules seven stages and preserves every check-in for all lanes',async()=>{
+ for(const lane of ['research','coding','debugging','review','planning','general']){
+  const db=storage(),u=connect(db),other=connect(db,'person2')
+  const modes=(await u.rpc('tools/list')).tools[0].inputSchema.properties.mode.enum
+  assert.ok(modes.includes('ultra'))
+  assert.ok(!modes.includes('auto_ultra'))
+  await u.error('start_review',{mode:'auto_ultra',lane})
+  await u.error('start_review',{mode:'ultra',lane,claim:'private'})
+  let r=await u.invoke('start_review',{mode:'ultra',lane})
+  const pro=await u.invoke('start_review',{mode:'pro',lane})
+  assert.equal(r.passes_required,7)
+  assert.notEqual(r.assignment,pro.assignment)
+  assert.match(r.assignment,/4–15/)
+  assert.match(pro.assignment,/3–10/)
+  await other.error('submit_review',pass(r))
+  const run_id=r.run_id
+  for(let n=2;n<=6;n++){
+   assert.equal(r.status,'pending')
+   assert.equal(r.next_pass,n)
+   assert.equal(r.passes_recorded,n-1)
+   assert.ok(r.ticket)
+   assert.doesNotMatch(r.assignment,/^Final pass/)
+   if(n===5)assert.match(r.assignment,/preliminary result/)
+   if(n===6){
+    assert.match(r.assignment,/Falsify two load-bearing claims/)
+    assert.match(r.assignment,/not the candidate answer or conclusion/)
+    assert.match(r.assignment,/second pass, not an independent review/)
+    assert.match(r.assignment,/not tested/)
+   }
+   const old=pass(r)
+   const result=await u.submit(old)
+   assert.deepEqual(await u.submit(old),result)
+   r=result
+   assert.equal((await u.submit({run_id,action:'resume',command:'resume'})).assignment,r.assignment)
+  }
+  assert.equal(r.passes_recorded,6)
+  assert.equal(r.passes_required,7)
+  assert.equal(r.next_pass,7)
+  assert.equal(r.status,'final')
+  assert.equal(r.ticket,undefined)
+  assert.match(r.assignment,/survived that test, changed, or could not be tested/)
+  assert.match(r.assignment,/Never claim a test ran/)
+  assert.doesNotMatch(JSON.stringify(r),/submit_review/)
+  const [row]=(await (await u.log()).json()).filter(row=>row.id===run_id)
+  assert.deepEqual({profile:row.profile,state:row.state,step:row.step,checkins:row.checkpoints.length,auto:row.diagnostics.automatic},{profile:'Ultra',state:'final',step:6,checkins:6,auto:false})
+  assert.ok(!JSON.stringify(db.sql.prepare('SELECT * FROM reviews').all()).includes('private'))
+ }
+})
+test('Ultra resumes or blocks without losing its fifth/sixth check-in',async()=>{
+ const db=storage(),u=connect(db)
+ let r=await u.invoke('start_review',{mode:'ultra',lane:'coding'})
+ while(r.next_pass<6)r=await u.submit(pass(r))
+ assert.equal(r.passes_recorded,5)
+ const blocked=await u.submit({...pass(r),action:'blocked'})
+ assert.equal(blocked.status,'blocked')
+ const [row]=await (await u.log()).json()
+ assert.equal(row.checkpoints.length,5)
+ assert.equal(row.step,5)
+})
+
+test('the discovery and first-call instructions run before registration',async()=>{
+ const u=connect(storage())
+ const info=await u.rpc('server/discover')
+ const [start,submit]=(await u.rpc('tools/list')).tools
+ for(const text of [info.instructions,start.description]){
+  assert.match(text,/med\/high\/xhigh 2–5, pro 3–10, ultra 4–15/)
+  assert.match(text,/pass 1/i)
+  assert.match(text,/Investigate (every question|all)/)
+ }
+ assert.ok(start.description.length<=1024)
+ assert.match(start.description,/without editing yet/)
+ assert.match(start.description,/thought experiment/)
+ assert.match(submit.description,/every question/)
+ assert.deepEqual(start.inputSchema.required,['mode','lane'])
+})
+
+test('all 54 explicit and Auto combinations send the correct question ranges over MCP and recover the same instruction',async()=>{
+ const schema=(await connect(storage()).rpc('tools/list')).tools[0].inputSchema.properties
+ let cases=0,delivered=0
+ for(const lane of schema.lane.enum)for(const mode of schema.mode.enum){
+  const u=connect(storage())
+  const expected=mode==='ultra'?'4–15':mode.endsWith('pro')?'3–10':'2–5'
+  let r=await u.invoke('start_review',{mode,lane})
+  for(let i=2;i<=r.passes_required;i++){
+   assert.equal(r.next_pass,i)
+   assert.deepEqual(r.assignment.match(/\d+–\d+/g),[expected])
+   assert.match(r.assignment,/Investigate every question/)
+   assert.match(r.assignment,/thought experiment/)
+   assert.match(r.assignment,/Separate predictions from observations/)
+   assert.equal((await u.submit({action:'resume',command:'resume',run_id:r.run_id})).assignment,r.assignment)
+   delivered++
+   if(i<r.passes_required)r=await u.submit(pass(r))
+  }
+  assert.equal(r.status,'final')
+  cases++
+ }
+ assert.equal(cases,54)
+ assert.equal(delivered,156)
+})
+
+test('usage covers a month of starts including runs outside recent history, without exposing tickets or counting retries',async()=>{
+ const db=storage(),user=(t)=>connect(db,'user',t)
+ const usage=async t=>(await user(t).log('usage')).json()
+ assert.equal((await connect(db,'').log('usage')).status,401)
+ assert.equal((await connect(db,'').log('dashboard')).status,401)
+ assert.deepEqual(await usage(10000),{runs:0,reached:0,topMode:null,averageMs:null})
+ for(let i=0;i<11;i++)await user(10000+i).invoke('start_review',start)
+ assert.deepEqual(await usage(12000),{runs:11,reached:11,topMode:'Medium',averageMs:null})
+ await connect(db,'someoneElse',13000).invoke('start_review',{...start,mode:'ultra'})
+ const p=await user(14000).invoke('start_review',{...start,mode:'high'})
+ const open=await user(15000).invoke('start_review',{...start,mode:'pro'})
+ await user(18000).submit(pass(p))
+ await user(19000).submit(pass(p))
+ assert.deepEqual(await usage(21000),{runs:13,reached:12,topMode:'Medium',averageMs:4000})
+ const response=await user(21000).log('dashboard')
+ assert.match(response.headers.get('cache-control'),/private, no-store/)
+ const data=await response.json()
+ assert.equal(data.now,21000)
+ assert.equal(data.runs.length,10)
+ assert.equal(data.runs[0].id,open.run_id)
+ assert.equal(data.pinned,null)
+ assert.doesNotMatch(JSON.stringify(data),/token|owner|ticket|fingerprint/)
+})
+
+test('tracker persists when history ages out and resets on the next start, even with tied timestamps',async()=>{
+ const db=storage(),earlier=connect(db)
+ await earlier.invoke('start_review',start)
+ const last=await earlier.invoke('start_review',{...start,mode:'ultra'})
+ assert.equal((await (await earlier.log('dashboard')).json()).runs[0].id,last.run_id)
+ const later=connect(db,'person1',31*86400000)
+ const before=await (await later.log('dashboard')).json()
+ assert.deepEqual(before.runs,[])
+ assert.equal(before.pinned.id,last.run_id)
+ assert.equal(before.pinned.state,'expired')
+ assert.deepEqual(await (await later.log('usage')).json(),{runs:0,reached:0,topMode:null,averageMs:null})
+ const first=await later.invoke('start_review',start)
+ const after=await (await later.log('dashboard')).json()
+ assert.equal(after.runs[0].id,first.run_id)
+ assert.equal(after.pinned,null)
 })

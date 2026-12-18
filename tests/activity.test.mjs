@@ -56,3 +56,40 @@ test('unknown review state never displays an instructed final pass',()=>{
  assert.equal(finished(r),false)
  assert.match(describeHandoff(r),/status is unavailable/)
 })
+
+import {runTimeline,trackerTime} from '../lib/activity.ts'
+
+test('each pass freezes at the next check-in, including after missing several polls',()=>{
+ const run={profile:'Ultra',state:'pending',step:1,started:1000,updated:1000,checkpoints:[1000]}
+ assert.equal(runTimeline(run,7000).passes[1].ms,6000)
+ const next={...run,step:3,updated:24000,checkpoints:[1000,9000,24000]}
+ const track=runTimeline(next,30000)
+ assert.deepEqual(track.passes.map(p=>p.state),['start','recorded','recorded','active','waiting','waiting','waiting'])
+ assert.deepEqual(track.passes.map(p=>p.ms),[null,8000,15000,6000,null,null,null])
+ assert.equal(track.elapsed,29000)
+ assert.deepEqual(runTimeline(next,42000).passes.map(p=>p.ms),[null,8000,15000,18000,null,null,null])
+ const final={...run,state:'final',step:6,updated:85000,checkpoints:[1000,9000,24000,33000,60000,85000]}
+ const end=runTimeline(final,90000)
+ assert.equal(end.elapsed,84000)
+ assert.deepEqual(end.passes[6],{state:'sent',ms:null})
+ assert.deepEqual(runTimeline(final,10**10),end)
+ assert.equal(trackerTime(61000),'1:01')
+ assert.equal(trackerTime(3690000),'1h01')
+})
+
+test('no fabricated durations on immediate handoff, stopped reviews or incomplete history',()=>{
+ const r={profile:'Medium',state:'final',step:1,started:1000,updated:1000,checkpoints:[1000]}
+ assert.deepEqual(runTimeline(r,2000),{passes:[{state:'start',ms:null},{state:'sent',ms:null}],elapsed:null})
+ const high={...r,profile:'High'}
+ const blocked={...high,state:'blocked',updated:31000}
+ assert.deepEqual(runTimeline(blocked,90000).passes[1],{state:'blocked',ms:30000})
+ assert.equal(runTimeline({...high,state:'expired'},86402000).elapsed,null)
+ assert.equal(runTimeline({...high,state:'unknown'},3500).elapsed,null)
+ assert.equal(runTimeline({...high,state:'pending'},0).elapsed,null)
+ for(const checkpoints of [[1000],[1000,5],[],[1000,NaN]]){
+  assert.equal(runTimeline({...high,step:2,checkpoints},33000).elapsed,null)
+ }
+ const old=runTimeline({...r,state:'complete',step:2,updated:2700,checkpoints:[1000,2700]},4000)
+ assert.equal(old.elapsed,1700)
+ assert.deepEqual(old.passes[1],{state:'recorded',ms:1700})
+})

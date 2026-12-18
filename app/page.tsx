@@ -1,18 +1,19 @@
 "use client"
 import {useEffect,useRef,useState,type CSSProperties} from "react"
 import References from "./references"
+import Tracker,{HistoryTimeline} from "./tracker"
 import Workspace from "./workspace"
 import { FolderOpen, BookOpenCheck, Activity, BookOpen, Check, ChevronDown, ChevronRight, Clipboard, ClipboardCheck, Copy, ExternalLink, FileText, History, Home as HomeIcon, LockKeyhole, Menu, RefreshCw, ScanSearch, SearchCheck, ShieldCheck, Sparkles, X } from "lucide-react"
-import {activityProgress,describeHandoff,diagnosticsCounts,finished,formatActivityTime,recoveryAvailable,type ActivityRun as Run} from "../lib/activity"
-import {afterSelection,names,previewLane} from "../lib/review-profiles"
-import {isLane,lanes,reviewStages} from "../lib/review-lanes"
+import {activityProgress,describeHandoff,diagnosticsCounts,finished,formatActivityTime,recoveryAvailable,type UsageStats,type ActivityRun as Run} from "../lib/activity"
+import {afterSelection,names,standardNames,passCount,previewLane} from "../lib/review-profiles"
+import {isLane,lanes,questionRange,reviewStages} from "../lib/review-lanes"
 
 const profiles=["Auto",...names]
-const hues=["#5a4bdf","#068b89","#2171d0","#994ac7","#db6224"]
-const pale=["#f0eeff","#e9f9f5","#edf5ff","#f8edff","#fff1e8"]
-const labels=["2–5 passes","2 passes","3 passes","4 passes","5 passes"]
-const depthUse=["Not sure? Let the agent choose.","Quick checks, small edits and simple questions.","Multi-step questions, plans and follow-up checks.","Difficult investigations or complex coding work.","Thorough review of complex, consequential work."]
-const shortcuts=["Just your task","med or medium","high","xhigh, extra or extra high","pro"]
+const hues=["#5a4bdf","#068b89","#2171d0","#994ac7","#db6224","#35445e"]
+const pale=["#f0eeff","#e9f9f5","#edf5ff","#f8edff","#fff1e8","#e9edf4"]
+const labels=["2–5 passes","2 passes","3 passes","4 passes","5 passes","7 passes"]
+const depthUse=["Not sure? Let the agent choose.","Quick checks, small edits and simple questions.","Multi-step questions, plans and follow-up checks.","Difficult investigations or complex coding work.","Thorough review of complex, consequential work.","Explore the widest range, then test two key claims and revisit the result."]
+const shortcuts=["Just your task","med or medium","high","xhigh, extra or extra high","pro","ultra"]
 const navigation=[
  {page:"reviews",label:"Home",Icon:HomeIcon},
  {page:"setup",label:"Setup",Icon:BookOpen},
@@ -25,19 +26,23 @@ function readPage(hash:string):Page{
  const page=hash.slice(1)
  return navigation.find(item=>item.page===page)?.page??'reviews'
 }
+const firstTest="Check this invoice. Three items at $19.95 and one at $11.25, plus 8% tax. Verify the total."
 const examples=[
-  ["Planning","Review this release plan for an app update. We back up the database, install the new version, and restart the app. What could go wrong, and how should we recover?"],
+  ["Planning","Plan an app update that backs up the database, installs a new version and restarts the app. What could go wrong, and how should we recover?"],
+  ["Architecture","Implement safe order retries in a small in-memory example. A request can time out after the order is saved. Test that a retry leaves exactly one order."],
   ["Research","Find the latest official guidance on hosting an MCP plugin in ChatGPT Sites. Trace any important limitations back to the source and link it."],
   ["Debugging","A job sometimes runs twice when a client retries a timed-out request. Explain the most likely causes, propose a fix and give me a regression test."],
   ["Build & save","Build a small single-file HTML stopwatch with laps and keyboard controls. Run the tests you can in the VM. Save the finished index.html to a new RECURSE project named Lap timer."],
   ["Verify sources","Use RECURSE to compare the latest releases of github:facebook/react and github:microsoft/TypeScript. Open the official release notes and check for changes that would affect an upgrade."],
-  ["Quick check","Check this invoice. Three items at $19.95 and one at $11.25, plus 8% tax. Verify the total."],
+  ["Quick check",firstTest],
   ["Writing","Rewrite this for a customer in under 35 words, retaining the deadline and the reason. “We urgently need to ask that you send the signed checklist by Friday so we can activate your account.”"]
 ]
-const autoNotes=depthUse.slice(1)
-const firstTest="Check this invoice. Three items at $19.95 and one at $11.25, plus 8% tax. Verify the total."
+function breadth(profile:string){
+ return questionRange(passCount(profile))+' questions per pass'
+}
+const autoNotes=standardNames.map((profile,i)=>breadth(profile)+' · '+depthUse[i+1])
 const firstTestPrompt="high "+firstTest
-const stageIcons=[FileText,ScanSearch,SearchCheck,ClipboardCheck,ShieldCheck]
+const stageIcons=[FileText,ScanSearch,SearchCheck,ClipboardCheck,ShieldCheck,SearchCheck,ShieldCheck]
 function art(i:number){
   const curves=[]
   for(let j=0;j<30;j++){
@@ -61,6 +66,9 @@ function art(i:number){
         const r=31+9*Math.sin(4*t+twist*1.6)
         x=r*Math.cos(t)*(.84+.16*s)+4*Math.cos(3*t-twist)
         y=r*Math.sin(t)*(.84+.16*s)+4*Math.sin(3*t-twist)
+      }else if(i===5){
+        const r=29+9*Math.cos(4*t+twist*1.5)
+        x=r*Math.cos(t);y=r*Math.sin(t)
       }else{
         const r=28+12*Math.sin(7*t+twist*1.25)
         x=r*Math.cos(t)+3*Math.sin(2*t+twist)
@@ -107,11 +115,11 @@ function duration(ms:number){
  return s<1?'<1s':s<60?s+'s':s<3600?Math.floor(s/60)+'m '+s%60+'s':Math.floor(s/3600)+'h '+Math.floor((s%3600)/60)+'m'
 }
 const eventNames={retry:'Duplicate call ignored',resume:'Resume requested',stale:'Old or mismatched ticket',missing:'Missing or malformed ticket',invalid:'Invalid action',conflict:'Conflicting retry',closed:'Closed run'}
-function RunDiagnostics({run:r}:{run:Run}){
+function RunDiagnostics({run:r,now}:{run:Run;now:number}){
  const d=r.diagnostics,counts=diagnosticsCounts(r)
  const time=(t:number)=>Number.isFinite(t)&&Math.abs(t)<=8640000000000000?new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'}):'Time unavailable'
  const waiting=r.state==='pending'
- const elapsed=Math.max(0,(waiting?Date.now():r.updated)-(waiting?r.updated:r.started))
+ const elapsed=Math.max(0,(waiting?now:r.updated)-(waiting?r.updated:r.started))
  return <section className="diagnostics" aria-label="Run diagnostics">
   <div className="diag-head"><strong>Diagnostics</strong><span>{d&&d.version!=='legacy'?'v'+d.version+' · '+(d.automatic?'Auto':'Explicit')+(d.unified?' · New start tool':''):'Earlier run'}</span></div>
   <p>{describeHandoff(r)} {r.state==='final'&&'Execution of the final pass is not verified.'}</p>
@@ -128,68 +136,125 @@ function RunDiagnostics({run:r}:{run:Run}){
   {(!d||d.version==='legacy')&&<small>Earlier check-ins are available. Retry and error tracking began with v1.5.</small>}
  </section>
 }
-function LogRow({row:r}:{row:Run}){
+function LogRow({row:r,now,offset,pausedAt,latest}:{row:Run;now:number;offset:number;pausedAt:number|null;latest:boolean}){
  const i=Math.max(0,profiles.indexOf(r.profile)),[open,toggle]=useState(false)
  const {total,instructed,status}=activityProgress(r)
+ const activityLabel=r.state==='pending'?'Pass '+(instructed+1)+' · Awaiting check-in':status
  const date=formatActivityTime(r.started)
- const canResume=recoveryAvailable(r)
+ const canResume=recoveryAvailable(r,now)
  return <div className="record" style={styleOf(i)}>
    <button className="row" onClick={()=>toggle(!open)} aria-expanded={open}>
     <span className="activity-glyph"><Glyph i={i}/></span>
-    <span className="activity-info"><strong>{r.diagnostics?.automatic?'Auto · ':''}{r.profile}</strong><span className={'activity-status '+(finished(r)?'reached':r.state)}>{status}</span><span className="activity-meta">{date}{isLane(r.lane)?' · '+r.lane:''}</span></span>
+    <span className="activity-info"><strong>{r.diagnostics?.automatic?'Auto · ':''}{r.profile}</strong><span className={'activity-status '+(finished(r)?'reached':r.state)}>{activityLabel}</span><span className="activity-meta">{date}{isLane(r.lane)?' · '+r.lane:''}</span></span>
     <span className="meter" aria-label={`${instructed} of ${total} passes; ${status}`}><span className="meter-bars">{Array.from({length:total},(_,j)=><b key={j} className={j<instructed?'done':''}/>)}</span><span>{instructed}/{total}</span></span>
     <ChevronRight className={open?'rotated':''}/>
    </button>
    {open&&<div className="detail"><div className="runid"><span>Run <code>{r.id}</code></span><CopyButton compact caption="Copy ID" value={r.id}/></div>
-   <RunDiagnostics run={r}/>
+   {!latest&&<HistoryTimeline run={r} offset={offset} pausedAt={pausedAt}/>}
+   <RunDiagnostics run={r} now={now}/>
    {canResume?<><p>In the original chat, select RECURSE with @ and paste the resume prompt. {r.state==='final'&&'It restores the final assignment; no final check-in is expected.'}</p><CopyButton compact caption="Copy resume prompt" value={'resume '+r.id}/></>:<p>{(r.state==='final'||r.state==='pending'||r.state==='expired')?'The 24-hour recovery window has expired or its timing is unavailable.':'This run cannot be resumed.'}</p>}</div>}
  </div>
 }
+type Snapshot={runs:Run[];pinned:Run|null;now:number;offset:number}
 function ActivityLog(){
- const [runs,setRuns]=useState<Run[]|null>(null),[err,setErr]=useState(''),[loading,busy]=useState(false)
+ const [snapshot,setSnapshot]=useState<Snapshot|null>(null)
+ const [stats,setStats]=useState<UsageStats|null>(null)
+ const [err,setErr]=useState(''),[loading,busy]=useState(false)
  const [filter,filterBy]=useState('all')
- const lock=useRef(false)
- async function refresh(){
-  if(lock.current)return
-  lock.current=true;busy(true)
-  try{
-    const res=await fetch('/api/reviews',{cache:'no-store'})
-    if(!res.ok)throw Error(res.status===401?'Sign in to see your review history.':'Could not load activity. Try refreshing.')
-    const data=await res.json()
-    if(!Array.isArray(data))throw Error()
-    setRuns(data);setErr('')
-  }catch(e){setErr((e as Error).message||'Could not load activity.')}
-  finally{busy(false);lock.current=false}
- }
- useEffect(()=>{refresh();const timer=setInterval(()=>{if(!document.hidden)refresh()},15000);window.addEventListener('focus',refresh);return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh)}},[])
+ const refresh=useRef(()=>{})
+ const runs=snapshot?.runs
+ const latest=snapshot?.pinned??runs?.[0]
+ const offset=snapshot?.offset??0,pausedAt=err&&snapshot?snapshot.now:null
+ useEffect(()=>{
+  let timer:ReturnType<typeof setTimeout>,inFlight=false
+  const controller=new AbortController()
+  const {signal}=controller
+  async function poll(manual=false){
+   if(inFlight||signal.aborted||document.hidden)return
+   clearTimeout(timer)
+   inFlight=true
+   if(manual)busy(true)
+   let delay=5000
+   try{
+    const res=await fetch('/api/reviews?view=dashboard',{cache:'no-store',signal})
+    if(signal.aborted)return
+    if(res.status===401||res.status===403){
+     setSnapshot(null);setStats(null)
+     throw Error('Sign in to see your review history.')
+    }
+    if(!res.ok)throw Error('Could not load activity. Try refreshing.')
+    const data=await res.json() as Omit<Snapshot,"offset">
+    if(!Array.isArray(data.runs)||!Number.isFinite(data.now))throw Error()
+    if(signal.aborted)return
+    setSnapshot({...data,offset:data.now-Date.now()})
+    setErr('')
+    if(data.runs[0]?.state==='pending')delay=2000
+   }catch(e){
+    if(!signal.aborted)setErr((e as Error).message||'Could not load activity.')
+   }finally{
+    inFlight=false
+    if(!signal.aborted){busy(false);timer=setTimeout(poll,delay)}
+   }
+  }
+  refresh.current=()=>poll(true)
+  const resume=()=>poll()
+  resume()
+  window.addEventListener('focus',resume)
+  document.addEventListener('visibilitychange',resume)
+  return ()=>{controller.abort();clearTimeout(timer);window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume)}
+ },[])
+ // Recount usage on a new run or status change, never on the one-second timer.
+ const states=runs?.map(r=>r.id+r.state).join()
+ useEffect(()=>{
+  if(states===undefined)return
+  const controller=new AbortController()
+  const {signal}=controller
+  async function count(){
+   if(document.hidden)return
+   try{
+    const res=await fetch('/api/reviews?view=usage',{cache:'no-store',signal})
+    if(!res.ok)throw Error()
+    const data=await res.json() as UsageStats
+    if(!signal.aborted)setStats(data)
+   }catch{if(!signal.aborted)setStats(null)}
+  }
+  count()
+  const timer=setInterval(count,60000)
+  document.addEventListener('visibilitychange',count)
+  return ()=>{controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',count)}
+ },[states])
  const shown=(runs||[]).filter(r=>filter==='all'||(filter==='open'?!finished(r):finished(r)))
- return <section className="log panel" id="activity" aria-labelledby="activity-title">
+ return <>
+  <Tracker run={latest} stats={stats} offset={offset} pausedAt={pausedAt}/>
+  <CommandGuide/>
+  <section className="log panel" id="activity" aria-labelledby="activity-title">
   <div className="line">
    <h2 id="activity-title"><Activity/>Recent activity</h2>
    <div className="line tools">
     {!!runs?.length&&<label className="chooser"><select aria-label="Filter activity" value={filter} onChange={e=>{filterBy(e.target.value)}}><option value="all">All runs</option><option value="complete">Final prompt sent</option><option value="open">Incomplete</option></select><ChevronDown/></label>}
-    <button className="icon" title="Refresh activity" aria-label="Refresh activity" onClick={refresh} disabled={loading}><RefreshCw className={loading?'spin':''}/></button>
+    <button className="icon" title="Refresh activity" aria-label="Refresh activity" onClick={()=>refresh.current()} disabled={loading}><RefreshCw className={loading?'spin':''}/></button>
    </div>
   </div>
   {err&&<p className="error" role="status">{err}</p>}
-  {runs&&runs.length>0&&<div className="summary"><span>Last {runs.length} requests</span><span>{runs.filter(finished).length} reached final</span><span>{runs.reduce((n,r)=>n+r.checkpoints.length,0)} check-ins</span></div>}
-  <p className="activity-note">A full bar means RECURSE sent the last prompt. Expand a run to check the selected depth or resume it.</p>
-  {shown.length?<div className="records">{shown.map(r=><LogRow key={r.id} row={r}/>)}</div>:!err&&<div className="empty"><History/><strong>{!runs?'Loading activity…':filter==='all'?'No reviews yet':'No matching reviews'}</strong>{runs&&filter==='all'&&<span>Select RECURSE with @ in ChatGPT and send a task, then return here to see its progress.</span>}</div>}
+  <p className="activity-note">Bars fill at each check-in and when the final prompt is sent. Expand a run for timing.</p>
+  {shown.length?<div className="records">{shown.map(r=><LogRow key={r.id} row={r} now={snapshot?.now??r.updated} offset={offset} pausedAt={pausedAt} latest={r.id===latest?.id}/>)}</div>:!err&&<div className="empty"><History/><strong>{!runs?'Loading activity…':filter==='all'?'No reviews yet':'No matching reviews'}</strong>{runs&&filter==='all'&&<span>Select RECURSE with @ in ChatGPT and send a task, then return here to see its progress.</span>}</div>}
  </section>
+ </>
 }
 function CommandGuide(){
  return <details className="panel command-guide">
   <summary className="guide-toggle"><span><BookOpen aria-hidden="true"/>How to use RECURSE</span><ChevronDown className="guide-chevron" aria-hidden="true"/></summary>
   <div className="guide-content">
-  <p className="guide-intro">Type <strong>@</strong> in ChatGPT and select <strong>RECURSE</strong> from the menu. Then type your task and hit send. Auto picks the depth. To choose a specific depth, type one of these words before your task. No separate setup instructions are needed once the plugin is connected.</p>
+  <p className="guide-intro">Type <strong>@</strong> in ChatGPT and select <strong>RECURSE</strong> from the menu. Then type your task and hit send. Auto picks the depth. To choose it yourself, put a mode word before your task.</p>
+  <p className="guide-intro">Each pass asks the model to investigate every question it generates. The model decides how deep to go, explores alternative scenarios and checks predictions against evidence.</p>
   <ol className="command-list" role="list">
    {profiles.map((name,i)=><li className="command-module" role="listitem" key={name} style={styleOf(i)}>
     <span className="command-index" aria-hidden="true">{i+1}.</span>
     <span className="command-glyph"><Glyph i={i}/></span>
-    <div className="command-info"><strong>{name}</strong><code>{shortcuts[i]}</code><span className="command-use">{depthUse[i]}</span></div>
+    <div className="command-info"><strong>{name}</strong><code>{shortcuts[i]}</code><span className="command-use">{i>0&&<b>{breadth(name)} · </b>}{depthUse[i]}</span></div>
     <span className="pass-label">{labels[i]}</span>
    </li>)}
-   <li className="command-resume" role="listitem"><span className="command-index" aria-hidden="true">6.</span><div><code>resume RUN_ID</code><span>Resume an interrupted review in its original chat within 24 hours. Find its resume prompt in Recent activity.</span></div></li>
+   <li className="command-resume" role="listitem"><span className="command-index" aria-hidden="true">{profiles.length+1}.</span><div><code>resume RUN_ID</code><span>Resume an interrupted review in its original chat within 24 hours. Find its resume prompt in Recent activity.</span></div></li>
   </ol>
   <p className="guide-example">After selecting the plugin, try <code>high Check my code for bugs.</code></p>
   <p className="guide-help">Select the plugin for each request. If your task starts with a mode word, put <code>auto</code> first. <a href="#setup">Try a quick test</a>.</p>
@@ -200,7 +265,7 @@ export default function Home(){
  const [view,setView]=useState<Page>("reviews")
  const [opened,openProjects]=useState(false)
  const [draft,setDraft]=useState(firstTest)
- const [opt,changeExample]=useState('5')
+ const [opt,changeExample]=useState(String(examples.findIndex(([,task])=>task===firstTest)))
  const [mode,select]=useState(2)
  const [menuOpen,setMenuOpen]=useState(false)
  const menuArea=useRef<HTMLDivElement>(null)
@@ -252,8 +317,8 @@ export default function Home(){
   </div>
  </div></header>
  <main className="wrap">
-  {view==='reviews'&&<div className="home-view"><CommandGuide/><ActivityLog/>
-   <footer><LockKeyhole/>Up to 10 runs updated in the past 30 days; older records are cleaned up when a new run starts. Activity records progress and timing, never prompt or draft text.</footer>
+  {view==='reviews'&&<div className="home-view"><ActivityLog/>
+   <footer><LockKeyhole/>Recent activity shows up to 10 runs from the last 30 days. The latest stays on the tracker until a new run starts. Prompt and answer text stay out of the log.</footer>
   </div>}
   <div hidden={view!=='test'}>
   <div className="heading"><h1>Try a RECURSE prompt</h1><p>Choose a depth and copy the prompt. In ChatGPT, type @, pick RECURSE and paste the prompt after it.</p></div>
@@ -276,10 +341,11 @@ export default function Home(){
    </section>
    <section className="panel sequence" style={styleOf(picked)}>
     <div className="line"><h2>{picked?<ScanSearch/>:<Sparkles/>}{resume?'Resume a run':picked?'Pass sequence':'How Auto chooses'}</h2>{!resume&&picked>0&&<span className="tag">{profiles[picked]}</span>}</div>
-    <p className="note">{resume?'Resume restores the next assignment for this run in its original chat.':<>This is an illustration only. Changing the preview does not modify the copied prompt. The agent selects the actual workflow based on your task.</>}</p>
+    <p className="note">{resume?'Resume restores the next assignment for this run in its original chat.':<>Preview only. The model chooses the workflow from your task. The copied prompt stays the same.</>}</p>
     {!resume&&<label className="lane-preview"><span>Example workflow</span><select aria-label="Workflow preview" value={previewLaneChoice} onChange={e=>{const value=e.target.value;if(value==='auto'||isLane(value))setPreviewLaneChoice(value)}}><option value="auto">Auto · {suggestedLane}</option>{lanes.map(l=><option key={l} value={l}>{l[0].toUpperCase()+l.slice(1)}</option>)}</select></label>}
-    {resume?null:picked>0?<div className="steps">{reviewStages(lane,picked+1).map((stage,i)=>{const Icon=stageIcons[i];return <div key={i} className="step"><div className="node"><Icon/></div><div><strong>{stage.title}</strong><span>{stage.detail}</span></div></div>})}</div>:
-    <><div className="choices">{names.map((n,i)=><button key={n} onClick={()=>chooseMode(i+1)} style={styleOf(i+1)}><span><i/>{n}</span><small>{autoNotes[i]}</small></button>)}</div><p className="note">Auto chooses a depth for this message only.</p></>}
+    {!resume&&picked>0&&<p className="note"><strong>{breadth(profiles[picked])}.</strong> Explore every question, choose how deep to go and check predictions against evidence.</p>}
+    {resume?null:picked>0?<div className="steps">{reviewStages(lane,passCount(profiles[picked]),profiles[picked]==='Ultra').map((stage,i)=>{const Icon=stageIcons[i];return <div key={i} className="step"><div className="node"><Icon/></div><div><strong>{stage.title}</strong><span>{stage.detail}</span></div></div>})}</div>:
+    <><div className="choices">{standardNames.map((n,i)=><button key={n} onClick={()=>chooseMode(i+1)} style={styleOf(i+1)}><span><i/>{n}</span><small>{autoNotes[i]}</small></button>)}</div><p className="note">Auto chooses a depth for this message only.</p></>}
    </section>
   </div>
   </div>
@@ -297,7 +363,9 @@ export default function Home(){
    <p>Look for <strong>$76.79</strong> in the answer. Refresh <a href="#activity">Recent activity</a> and match the time to a new <strong>High 3/3</strong> run. Expand it to check for <strong>Explicit · New start tool</strong>. Full bars mean the final prompt was sent.</p>
    <h3>Try Auto</h3><p>In a fresh Instant chat, select the plugin again and send just the question. Look for a new row marked <b>Auto</b>. The agent chooses between two and five passes.</p>
    <div className="setup-example"><code>{firstTest}</code><CopyButton compact caption="Copy Auto test" value={firstTest}/></div>
-   <p>For a fixed depth, start with <code>med</code>, <code>high</code>, <code>xhigh</code> or <code>pro</code>. For Auto, omit the depth.</p>
+   <p>For a fixed depth, start with <code>med</code>, <code>high</code>, <code>xhigh</code>, <code>pro</code> or <code>ultra</code>. For Auto, omit the depth. Auto selects Medium through PRO. Ultra adds two passes to challenge key claims and reconcile the evidence.</p>
+   <h3>How the model investigates</h3>
+   <p>Medium through Extra High ask for {questionRange(2)} questions per pass. PRO asks for {questionRange(5)} and Ultra for {questionRange(7)}. The model investigates every question at its chosen depth. It walks through what might happen if an assumption changes, then checks the prediction against sources, code or tests.</p>
    <h3>Optional tools</h3>
    <p><a href="#research"><b>Reference checker</b></a> checks public DOI, PubMed or GitHub identifiers against their registries. It is not a full web search; open original sources to verify claims.</p>
    <p><a href="#projects"><b>Project files</b></a> keeps text files across chats. Ask explicitly to save a file, or edit it here. Download a ZIP to hand off for publishing in a chat with Sites access.</p>

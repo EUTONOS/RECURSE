@@ -33,10 +33,24 @@ From the dashboard menu, open **Setup**. No custom instructions or separate skil
    high Check this invoice. Three items at $19.95 and one at $11.25, plus 8% tax. Verify the total.
    ```
 
-3. The answer should be $76.79. Return to your dashboard, refresh Recent activity and check for a new High 3/3 run. A full bar means the final assignment was sent; it does not independently verify the answer.
+3. The answer should be $76.79. Return to your dashboard, look for High in the tracker and a new 3/3 row in Recent activity. A full bar means the final assignment was sent. Check the answer separately.
 4. Select RECURSE in another new chat, send the same question without `high`, and check for an Auto run. Auto decides between two and five passes.
 
-Each message needs the `@` plugin selection. To choose a specific depth, type `med`, `high`, `xhigh` or `pro` before your task; aliases `medium`, `extra` and `extra high` also work. No depth word means Auto. Use explicit `auto` if your task begins with a word that might be mistaken for a depth command.
+Each message needs the `@` plugin selection. To choose a specific depth, type `med`, `high`, `xhigh`, `pro` or `ultra` before your task. The aliases `medium`, `extra` and `extra high` also work. No depth word means Auto. Use explicit `auto` if your task begins with a word that might be mistaken for a depth command.
+
+## 4. Try Ultra and read the tracker
+
+Select RECURSE again and send this example.
+
+```text
+ultra Design a safe retry when an order is saved but the reply is lost. Use an in-memory example, test for duplicate orders and explain any remaining failure cases.
+```
+
+Ultra requests seven passes. The last two challenge the most consequential assumptions and reconcile the findings. It requires an explicit request. Auto never selects Ultra.
+
+Home updates while the page is visible. The first check-in registers the run. Each time the model checks back in, the timer under the previous pass stops. The final prompt is marked **Sent**. A brief run might already be there by the time you open Home. The newest run stays in place even when you filter the history.
+
+Usage counts starts over the past 30 days. Average tracked time covers runs that reached the final prompt with at least two check-ins. It includes any waiting between them. Medium has only one check-in and contributes to the run count and final prompt rate.
 
 ## Troubleshooting
 
@@ -48,6 +62,8 @@ Each message needs the `@` plugin selection. To choose a specific depth, type `m
 - **Security:** Keep the Site private. Only the Sites authentication gateway provides the trusted identity that the hosted code uses. Review the [security guide](../SECURITY.md). The source is a public preview; see the [validation checklist](RELEASE-CHECKLIST.md).
 
 ## Update or uninstall
+
+For version 2.3.1, keep your existing database and plugin. No new migration is required when updating from 2.2.3. After updating, check that Home still shows your earlier activity and that the plugin offers Ultra in a fresh chat.
 
 To update, give a Site-capable agent the new source and ask it to apply it to **your existing Site**, preserving its Site ID, audience, database, history and plugin; review the changes and require tests before private publication. Do not import someone else's identity or runtime state.
 

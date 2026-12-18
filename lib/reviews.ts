@@ -2,29 +2,30 @@ import { workspaceCall, workspaceRoute, workspaceTools } from './workspace.ts'
 import { researchCall, researchTools } from './research.ts'
 import { readBody, bodyErrorResponse, isJSON, sameOrigin, mcpOrigin, workspaceBodyLimit } from './request.ts'
 import { diagnostics, initialDiagnostics, note, release } from './diagnostics.ts'
-import { names, levels } from './review-profiles.ts';
-import { lanes, isLane, laneFromKind, assignmentFor } from './review-lanes.ts'
+import { names, levels, passCount } from './review-profiles.ts';
+import type { UsageStats } from './activity.ts'
+import { lanes, isLane, laneFromKind, assignmentFor, firstPassGuide, rangeGuide } from './review-lanes.ts'
 
 type Input = Record<string,unknown>
 type Run = {
   id:string; owner:string; profile:string; kind:string; step:number; state:string; token:string;
   prev:string; fingerprint:string; signal:string; started:number; updated:number; checkpoints:string;
 }
-const guidance='Select RECURSE with @ for this message: no depth word means Auto; med/high/xhigh/pro fixes depth. No other instructions are needed. Do substantive pass 1, then call start_review before the final answer. For pending, do the assignment and call submit_review with its run_id and ticket. For final, reconcile and answer without calling again. Never restart an uncertain run. Resume an interrupted run in its original chat.'
+const guidance='Only when @RECURSE is selected here, choose Auto or honor explicit depth. Ultra is explicit only. Every pass, including pass 1, generate questions ('+rangeGuide+'). Investigate all at your chosen depth. Simulate alternatives and verify findings. Do pass 1 before start_review. For pending, finish the assignment then submit_review with run_id and ticket. For final, complete it and answer directly. Resume uncertain runs in the original chat. Never restart them.'
 const version='2026-07-28'
 const ttl=24*60*60*1000
 const id=()=>crypto.randomUUID().replaceAll('-','')
 const baseHints={readOnlyHint:false, destructiveHint:false,openWorldHint:false,idempotentHint:false}
 const field=(description:string,maxLength=1000,minLength=1)=>({type:'string',description,minLength,maxLength})
-const modes=[...levels,...levels.map(level=>'auto_'+level)]
+const modes=[...levels,...levels.map(level=>'auto_'+level),'ultra']
 export const tools=[
   {name:'start_review',title:'Start RECURSE',
-    description:'Use once for a task when the user selected RECURSE with @ on this message. Do substantive initial work first: gather evidence for research, inspect and plan for coding, reproduce for debugging, inspect for review, identify constraints for planning, or establish a baseline for general work. Then call this tool before the final answer. The selection alone enables Auto; a depth word is optional. Never start from ordinary text or prior messages alone. For pending, complete the assignment then call submit_review; for final, reconcile and answer. Use submit_review for explicit resume.',
+    description:'Use once when the user selected RECURSE with @ on this message. Never start from ordinary text or prior messages alone. '+firstPassGuide+' Then call this tool with mode and lane only. For pending, complete the assignment then call submit_review. For final, complete it and answer directly. Use submit_review for explicit resume.',
     inputSchema:{type:'object',additionalProperties:false,required:['mode','lane'],properties:{
-      mode:{type:'string',enum:modes,description:'Read an intentional leading depth word after @ selection, ignoring case: med/medium = med (2), high (3), xhigh/extra/extra high = xhigh (4), pro (5); match extra high first. Otherwise (including explicit auto), choose auto_med for routine, auto_high for multi-step, auto_xhigh for difficult, auto_pro for complex high-uncertainty work. Treat the remaining text as the task; explicit auto preserves a task beginning with a depth word. Never override explicit depth.'},
-      lane:{type:'string',enum:lanes,description:'Choose by requested outcome. Use general for mixed tasks.'}
+      mode:{type:'string',enum:modes,description:'Read an intentional leading depth word after @ selection, ignoring case: med/medium = med (2), high (3), xhigh/extra/extra high = xhigh (4), pro (5), ultra (7, widest exploration plus falsification and reconciliation); match extra high first. Ultra is explicit only. Otherwise (including explicit auto), choose auto_med for routine, auto_high for multi-step, auto_xhigh for difficult, auto_pro for complex high-uncertainty work. Treat the remaining text as the task; explicit auto preserves a task beginning with a depth word. Never override explicit depth.'},
+      lane:{type:'string',enum:lanes,description:'Choose by primary outcome. Use coding for requested implementation, debugging for a malfunction, review for an audit, planning for a plan, research for evidence gathering, general for other tasks.'}
     }},annotations:baseHints},
-  {name:'submit_review',title:'Continue RECURSE',description:'After each pending check send only run_id and ticket. Wait for the next pass. On final, do the pass and answer directly. For an explicit resume request send action resume, command resume and run_id.',
+  {name:'submit_review',title:'Continue RECURSE',description:'After each pending assignment, check every question has a result or specific gap, then send only run_id and ticket. Wait for the next pass. On final, do the pass and answer directly. For an explicit resume request send action resume, command resume and run_id.',
     inputSchema:{type:'object',additionalProperties:false,required:['run_id'],properties:{
       run_id:field('Run ID from RECURSE.',32,32),ticket:field('Current ticket, omitted for resume.',32,32),
       action:{type:'string',enum:['submit','resume','blocked'],description:'Defaults to submit. Resume reads progress. Blocked stops an unfinished run.'},
@@ -45,10 +46,10 @@ function times(raw:string):number[]{
   try {
     const data=JSON.parse(raw)
     const values=Array.isArray(data)?data:data?.times
-    return Array.isArray(values)?values.filter((value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=8640000000000000).slice(0,5):[]
+    return Array.isArray(values)?values.filter((value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=8640000000000000).slice(0,7):[]
   } catch {return []}
 }
-function progressPhase(r:Run,total:number) {
+function progressPhase(r:Pick<Run,'step'|'state'>,total:number) {
   // Do not promote malformed or unknown historical states to final.
   if(total<2||!Number.isInteger(r.step)||r.step<1||r.step>total)return 'unknown'
   if(r.state==='pending' && r.step===total-1)return 'final'
@@ -60,7 +61,7 @@ function progressPhase(r:Run,total:number) {
   return 'unknown'
 }
 function outcome(r:Run,now:number) {
-  const n=names.findIndex(x=>x===r.profile)+2
+  const n=passCount(r.profile)
   // Older protocols required one final check-in. Treat an already dispatched
   // final assignment like a modern final run, even though recovery expires.
   const phase=progressPhase(r,n)
@@ -69,7 +70,7 @@ function outcome(r:Run,now:number) {
   const receipt={run_id:r.id,status:state,passes_recorded:r.step,passes_required:n,lane}
   const final=state==='final'
   if(!final && state!=='pending')return {...receipt,next:state==='complete'?'Give the refined answer in the requested format.':'Stop review calls. Give the best supported answer and disclose any remaining material gaps.'}
-  const assignment=assignmentFor(lane,n,r.step+1)
+  const assignment=assignmentFor(lane,n,r.step+1,r.profile==='Ultra')
   if(final)return {...receipt,status:'final',next_pass:n,assignment,next:'Answer the user directly after this check.'}
   return {...receipt,ticket:r.token,next_pass:r.step+1,assignment,
     next:'After this check, call submit_review exactly once with run_id and ticket above. Wait for its response.'}
@@ -86,7 +87,7 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
       throw new ReviewError('Send only mode and lane. Choose an auto_ level when no depth was requested. No run started.')
     const lane=a.lane
     const auto=a.mode.startsWith('auto_')
-    const idx=levels.indexOf(a.mode.replace(/^auto_/,''))
+    const idx=a.mode==='ultra'?4:levels.indexOf(a.mode.replace(/^auto_/,''))
     const r:Run={id:id(),owner,profile:names[idx],kind:'lane:'+lane,step:1,state:idx===0?'final':'pending',token:id(),prev:'',fingerprint:'',signal:initialDiagnostics(auto),started:now,updated:now,checkpoints:JSON.stringify([now])}
     await db.batch([
       db.prepare('DELETE FROM reviews WHERE owner=? AND updated<?').bind(owner,now-30*ttl),
@@ -126,7 +127,7 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
     throw new ReviewError('Review is closed or expired.')
   }
   if(r.prev===token)return replay(r)
-  const required=names.findIndex(p=>p===r.profile)+2
+  const required=passCount(r.profile)
   if(progressPhase(r,required)!=='pending'){
     await note(db,owner,run,'closed',now)
     throw new ReviewError('Review is closed or expired.')
@@ -136,7 +137,7 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
     throw new ReviewError('Stale ticket. Use the latest ticket from this run.')
   }
   const step=action==='blocked'?r.step:r.step+1
-  const total=names.findIndex(p=>p===r.profile)+2
+  const total=passCount(r.profile)
   const state=action==='blocked'?'blocked':step===total-1?'final':step===total?'complete':'pending'
   const checkpoints=times(r.checkpoints)
   if(action==='submit')checkpoints.push(now)
@@ -148,6 +149,29 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
   if(latest.prev===token)return replay(latest)
   await note(db,owner,run,'stale',now)
   throw new ReviewError('Review advanced elsewhere. Use resume to inspect progress.')
+}
+// Aggregate the full month separately, without loading run IDs or checkpoint logs.
+async function usage(db:D1Database,owner:string,since:number):Promise<UsageStats>{
+  const {results}=await db.prepare(`SELECT profile,state,step,COUNT(*) AS n,
+    SUM(CASE WHEN updated>=started THEN updated-started END) AS elapsed,
+    COUNT(CASE WHEN updated>=started THEN 1 END) AS timed
+    FROM reviews WHERE owner=? AND updated>=? AND started>=? GROUP BY profile,state,step`)
+    .bind(owner,since,since).all<Pick<Run,'profile'|'state'|'step'>&{n:number,elapsed:number|null,timed:number}>()
+  const counts=new Map<string,number>()
+  let runs=0,reached=0,elapsed=0,timed=0
+  for(const row of results){
+    runs+=row.n
+    const total=passCount(row.profile)
+    if(total)counts.set(row.profile,(counts.get(row.profile)??0)+row.n)
+    const phase=progressPhase(row,total)
+    if(phase!=='final'&&phase!=='complete')continue
+    reached+=row.n
+    // Medium sends its last prompt at registration. There is no measured duration.
+    if(row.step>1){elapsed+=row.elapsed??0;timed+=row.timed}
+  }
+  const modes=[...counts].sort((a,b)=>b[1]-a[1])
+  const topMode=!modes.length?null:modes[0][1]===modes[1]?.[1]?'Tie':modes[0][0]
+  return {runs,reached,topMode,averageMs:timed?elapsed/timed:null}
 }
 function json(x:unknown,status=200){return Response.json(x,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})}
 export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
@@ -179,13 +203,23 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
     if(!db)return json({error:'Review storage unavailable.'},503)
     if(req.method!=='GET')return json({error:'Method not allowed.'},405)
     try{
-      const {results}=await db.prepare('SELECT id,profile,kind,step,state,started,updated,checkpoints,signal FROM reviews WHERE owner=? AND updated>=? ORDER BY started DESC, id DESC LIMIT 10').bind(owner,now-30*ttl).all<Run>()
-      return json(results.map(r=>{
+      const since=now-30*ttl
+      if(url.searchParams.get('view')==='usage')return json(await usage(db,owner,since))
+      const dashboard=url.searchParams.get('view')==='dashboard'
+      const fields='SELECT id,profile,kind,step,state,started,updated,checkpoints,signal FROM reviews WHERE owner=?'
+      const order=' ORDER BY started DESC, rowid DESC LIMIT 10'
+      // The most recent run stays on the tracker even if history has aged out.
+      // Only a new start can displace it. This does not change retention.
+      const history=dashboard?db.prepare(fields+order).bind(owner):db.prepare(fields+' AND updated>=?'+order).bind(owner,since)
+      const {results}=await history.all<Run>()
+      const rows=results.map(r=>{
         const {signal,kind,...row}=r
-        const phase=progressPhase(r,names.findIndex(p=>p===r.profile)+2)
+        const phase=progressPhase(r,passCount(r.profile))
         const state=phase==='pending'&&now-r.updated>=ttl?'expired':phase
         return {...row,lane:laneFromKind(kind),diagnostics:diagnostics(signal),checkpoints:times(r.checkpoints),state}
-      }))
+      })
+      if(!dashboard)return json(rows)
+      return json({now,runs:rows.filter(r=>r.updated>=since),pinned:rows[0]?.updated<since?rows[0]:null})
     }catch{return json({error:'Review storage unavailable.'},503)}
   }
   if(req.method!=='POST')return new Response(null,{status:405,headers:{Allow:'POST'}})
