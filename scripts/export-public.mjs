@@ -9,7 +9,7 @@ import {dirname,resolve,relative,isAbsolute,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 const rootFiles=new Set(['.gitignore','.npmrc','README.md','SECURITY.md','LICENSE','LICENSE.md','NOTICE','TRADEMARKS.md','package.json','package-lock.json','components.json','cloudflare-env.d.ts','drizzle.config.ts','eslint.config.mjs','next.config.ts','postcss.config.mjs','tsconfig.json','vite.config.ts'])
-const folders=new Set(['app','components','db','docs','drizzle','examples','hooks','lib','public','scripts','tests','vendor','worker'])
+const folders=new Set(['app','components','db','docs','drizzle','examples','hooks','lib','public','scripts','tests','tools','vendor','worker'])
 const sensitivePath=/(?:^|\/)(?:\.git|\.env[^/]*|\.dev\.vars[^/]*|\.wrangler|\.sites-runtime|node_modules|\.next|\.vinext|\.codex|\.agents|outputs|credentials(?:\.json)?|secrets(?:\.json)?)(?:\/|$)|\.(?:pem|key|p12|pfx|sqlite3?|db|log)$/i
 const privateValue=/(?:appg(?:prj|ver)_[a-z0-9]{24,}|plugin_asdk_app_sites_[a-z0-9]{24,}|https?:\/\/[a-z0-9.-]+\.chatgpt\.site(?:[\/:?#\s]|$)|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{35,}|sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{30,}|(?:_authToken|api[_-]?key|client[_-]?secret)\s*[=:]\s*["']?[A-Za-z0-9_-]{24,})/i
 export function publicPath(path){

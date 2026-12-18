@@ -10,7 +10,7 @@ test('source release manifest omits existing Site identity',()=>{
 })
 test('public source allowlist rejects runtime and sensitive paths',()=>{
  for(const path of ['.env','app/.env.local','../../tmp/secret','app\\unsafe','docs/secret.pem','lib/.wrangler/state/config','node_modules/anything','unknown/extra.txt','public/database.sqlite','skills/eutonos-recurse/SKILL.md'])assert.throws(()=>publicPath(path),/Unexpected|Track/)
- for(const path of ['.openai/hosting.json','README.md','app/page.tsx','public/logo.png','docs/SETUP.md'])assert.equal(publicPath(path),path)
+ for(const path of ['.openai/hosting.json','README.md','app/page.tsx','public/logo.png','docs/SETUP.md','tools/lab.ts','tools/studio-ui.ts'])assert.equal(publicPath(path),path)
 })
 test('guard detects synthetic deployment IDs, private hosts and credential patterns',()=>{
  const candidates=['appg'+'prj_'+'a'.repeat(32),'https://'+'private-example'+'.chatgpt'+'.site/','gh'+'p_'+'x'.repeat(36)]
