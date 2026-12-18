@@ -1,0 +1,242 @@
+import { workspaceCall, workspaceRoute, workspaceTools } from './workspace.ts'
+import { researchCall, researchTools } from './research.ts'
+import { readBody, bodyErrorResponse, isJSON, sameOrigin, mcpOrigin, workspaceBodyLimit } from './request.ts'
+import { diagnostics, initialDiagnostics, note, release } from './diagnostics.ts'
+import { names, levels } from './review-profiles.ts';
+import { lanes, isLane, laneFromKind, assignmentFor } from './review-lanes.ts'
+
+type Input = Record<string,unknown>
+type Run = {
+  id:string; owner:string; profile:string; kind:string; step:number; state:string; token:string;
+  prev:string; fingerprint:string; signal:string; started:number; updated:number; checkpoints:string;
+}
+const guidance='Select RECURSE with @ for this message: no depth word means Auto; med/high/xhigh/pro fixes depth. No other instructions are needed. Do substantive pass 1, then call start_review before the final answer. For pending, do the assignment and call submit_review with its run_id and ticket. For final, reconcile and answer without calling again. Never restart an uncertain run. Resume an interrupted run in its original chat.'
+const version='2026-07-28'
+const ttl=24*60*60*1000
+const id=()=>crypto.randomUUID().replaceAll('-','')
+const baseHints={readOnlyHint:false, destructiveHint:false,openWorldHint:false,idempotentHint:false}
+const field=(description:string,maxLength=1000,minLength=1)=>({type:'string',description,minLength,maxLength})
+const modes=[...levels,...levels.map(level=>'auto_'+level)]
+export const tools=[
+  {name:'start_review',title:'Start RECURSE',
+    description:'Use once for a task when the user selected RECURSE with @ on this message. Do substantive initial work first: gather evidence for research, inspect and plan for coding, reproduce for debugging, inspect for review, identify constraints for planning, or establish a baseline for general work. Then call this tool before the final answer. The selection alone enables Auto; a depth word is optional. Never start from ordinary text or prior messages alone. For pending, complete the assignment then call submit_review; for final, reconcile and answer. Use submit_review for explicit resume.',
+    inputSchema:{type:'object',additionalProperties:false,required:['mode','lane'],properties:{
+      mode:{type:'string',enum:modes,description:'Read an intentional leading depth word after @ selection, ignoring case: med/medium = med (2), high (3), xhigh/extra/extra high = xhigh (4), pro (5); match extra high first. Otherwise (including explicit auto), choose auto_med for routine, auto_high for multi-step, auto_xhigh for difficult, auto_pro for complex high-uncertainty work. Treat the remaining text as the task; explicit auto preserves a task beginning with a depth word. Never override explicit depth.'},
+      lane:{type:'string',enum:lanes,description:'Choose by requested outcome. Use general for mixed tasks.'}
+    }},annotations:baseHints},
+  {name:'submit_review',title:'Continue RECURSE',description:'After each pending check send only run_id and ticket. Wait for the next pass. On final, do the pass and answer directly. For an explicit resume request send action resume, command resume and run_id.',
+    inputSchema:{type:'object',additionalProperties:false,required:['run_id'],properties:{
+      run_id:field('Run ID from RECURSE.',32,32),ticket:field('Current ticket, omitted for resume.',32,32),
+      action:{type:'string',enum:['submit','resume','blocked'],description:'Defaults to submit. Resume reads progress. Blocked stops an unfinished run.'},
+      command:field('Only on explicit recovery. Use resume.',24)
+    }},annotations:baseHints},
+  ...researchTools, ...workspaceTools
+]
+// Only validation errors from this module are safe to disclose.
+class ReviewError extends Error {}
+function valid(x:unknown): x is Input {return !!x && typeof x==='object' && !Array.isArray(x)}
+function read(a:Input,k:string,min:number,max:number){
+  const x=a[k]
+  if(typeof x!=='string'||x.trim().length<min||x.length>max)throw new ReviewError('Provide '+k+' ('+min+'–'+max+' characters).')
+  return x.trim()
+}
+// Older runs wrapped the timestamps in an object. Ignore all other fields.
+function times(raw:string):number[]{
+  try {
+    const data=JSON.parse(raw)
+    const values=Array.isArray(data)?data:data?.times
+    return Array.isArray(values)?values.filter((value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=8640000000000000).slice(0,5):[]
+  } catch {return []}
+}
+function progressPhase(r:Run,total:number) {
+  // Do not promote malformed or unknown historical states to final.
+  if(total<2||!Number.isInteger(r.step)||r.step<1||r.step>total)return 'unknown'
+  if(r.state==='pending' && r.step===total-1)return 'final'
+  if(r.state==='pending' && r.step<total-1)return 'pending'
+  if(r.state==='final' && r.step===total-1)return 'final'
+  if(r.state==='complete' && r.step===total)return 'complete'
+  if(r.state==='blocked' && r.step<total)return 'blocked'
+  if(r.state==='expired')return 'expired'
+  return 'unknown'
+}
+function outcome(r:Run,now:number) {
+  const n=names.findIndex(x=>x===r.profile)+2
+  // Older protocols required one final check-in. Treat an already dispatched
+  // final assignment like a modern final run, even though recovery expires.
+  const phase=progressPhase(r,n)
+  const state=(phase==='pending'||phase==='final') && now-r.updated>=ttl?'expired':phase
+  const lane=laneFromKind(r.kind)
+  const receipt={run_id:r.id,status:state,passes_recorded:r.step,passes_required:n,lane}
+  const final=state==='final'
+  if(!final && state!=='pending')return {...receipt,next:state==='complete'?'Give the refined answer in the requested format.':'Stop review calls. Give the best supported answer and disclose any remaining material gaps.'}
+  const assignment=assignmentFor(lane,n,r.step+1)
+  if(final)return {...receipt,status:'final',next_pass:n,assignment,next:'Answer the user directly after this check.'}
+  return {...receipt,ticket:r.token,next_pass:r.step+1,assignment,
+    next:'After this check, call submit_review exactly once with run_id and ticket above. Wait for its response.'}
+}
+async function loadRun(db:D1Database,owner:string,run:string) {
+  const r=await db.prepare('SELECT * FROM reviews WHERE id=? AND owner=?').bind(run,owner).first<Run>()
+  if(!r)throw new ReviewError('Run not found for this account. Check the run ID.')
+  return r
+}
+async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
+  if(name!=='start_review'&&name!=='submit_review')throw new ReviewError('Unknown RECURSE tool.')
+  if(name==='start_review'){
+    if(typeof a.mode!=='string'||!modes.includes(a.mode)||!isLane(a.lane)||Object.keys(a).some(k=>k!=='mode'&&k!=='lane'))
+      throw new ReviewError('Send only mode and lane. Choose an auto_ level when no depth was requested. No run started.')
+    const lane=a.lane
+    const auto=a.mode.startsWith('auto_')
+    const idx=levels.indexOf(a.mode.replace(/^auto_/,''))
+    const r:Run={id:id(),owner,profile:names[idx],kind:'lane:'+lane,step:1,state:idx===0?'final':'pending',token:id(),prev:'',fingerprint:'',signal:initialDiagnostics(auto),started:now,updated:now,checkpoints:JSON.stringify([now])}
+    await db.batch([
+      db.prepare('DELETE FROM reviews WHERE owner=? AND updated<?').bind(owner,now-30*ttl),
+      db.prepare('INSERT INTO reviews (id,owner,profile,kind,step,state,token,prev,fingerprint,signal,started,updated,checkpoints) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(r.id,owner,r.profile,r.kind,1,r.state,r.token,'','',r.signal,now,now,r.checkpoints)
+    ])
+    return outcome(r,now)
+  }
+  const run=read(a,'run_id',32,32).toLowerCase()
+  if(!/^[a-f0-9]{32}$/.test(run))throw new ReviewError('Provide a valid 32-character hexadecimal run_id.')
+  const action=a.action===undefined?'submit':a.action
+  if(action==='resume' && !(typeof a.command==='string' && /^resume$/i.test(a.command.trim())))throw new ReviewError('Use resume and the original run ID to resume a review.')
+  const r=await loadRun(db,owner,run)
+  if(action==='resume'){
+    await note(db,owner,run,'resume',now)
+    // The note can race with an advance; use a fresh owner-scoped row.
+    const fresh=await loadRun(db,owner,run)
+    const receipt=outcome(fresh,now)
+    if(receipt.status==='final')return {...receipt,next:'If interrupted before this final assignment, do it now; do not repeat completed work. Answer directly. No further call or ticket is needed.'}
+    return receipt
+  }
+  if(action!=='submit'&&action!=='blocked'){
+    await note(db,owner,run,'invalid',now)
+    throw new ReviewError('Use submit, resume or blocked.')
+  }
+  let token:string
+  try{token=read(a,'ticket',32,32)}catch(e){await note(db,owner,run,'missing',now);throw e}
+  async function replay(saved:Run){
+    if((action==='blocked')!==(saved.state==='blocked')){
+      await note(db,owner,run,'conflict',now)
+      throw new ReviewError('Stale ticket. A different action already used this ticket.')
+    }
+    await note(db,owner,run,'retry',now)
+    return outcome(saved,now)
+  }
+  if(now-r.updated>=ttl){
+    await note(db,owner,run,'closed',now)
+    throw new ReviewError('Review is closed or expired.')
+  }
+  if(r.prev===token)return replay(r)
+  const required=names.findIndex(p=>p===r.profile)+2
+  if(progressPhase(r,required)!=='pending'){
+    await note(db,owner,run,'closed',now)
+    throw new ReviewError('Review is closed or expired.')
+  }
+  if(token!==r.token){
+    await note(db,owner,run,'stale',now)
+    throw new ReviewError('Stale ticket. Use the latest ticket from this run.')
+  }
+  const step=action==='blocked'?r.step:r.step+1
+  const total=names.findIndex(p=>p===r.profile)+2
+  const state=action==='blocked'?'blocked':step===total-1?'final':step===total?'complete':'pending'
+  const checkpoints=times(r.checkpoints)
+  if(action==='submit')checkpoints.push(now)
+  const next={...r,step,state,token:id(),prev:r.token,updated:now,checkpoints:JSON.stringify(checkpoints)}
+  const change=await db.prepare('UPDATE reviews SET step=?,state=?,token=?,prev=?,fingerprint=?,updated=?,checkpoints=? WHERE owner=? AND id=? AND token=? AND state=?')
+    .bind(step,state,next.token,next.prev,'',now,next.checkpoints,owner,run,token,'pending').run()
+  if(change.meta.changes===1)return outcome(next,now)
+  const latest=await loadRun(db,owner,run)
+  if(latest.prev===token)return replay(latest)
+  await note(db,owner,run,'stale',now)
+  throw new ReviewError('Review advanced elsewhere. Use resume to inspect progress.')
+}
+function json(x:unknown,status=200){return Response.json(x,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})}
+export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
+  const url=new URL(req.url), owner=req.headers.get('oai-authenticated-user-id')
+  if(url.pathname==='/api/workspace'||url.pathname==='/api/references'){
+    if(!owner)return json({error:'Sign in to use RECURSE.'},401)
+    if(req.method!=='POST')return json({error:'Method not allowed.'},405)
+    if(!sameOrigin(req))return json({error:'Same-origin requests only.'},403)
+    if(!isJSON(req))return json({error:'JSON required.'},415)
+    if(url.pathname==='/api/workspace'){
+      if(!db)return json({error:'Project storage is unavailable.'},503)
+      return workspaceRoute(req,db,owner)
+    }
+    let raw:string|null
+    try{raw=await readBody(req,8192)}catch(e){return bodyErrorResponse(e)??json({error:'Request could not be read.'},400)}
+    if(raw===null)return json({error:'Request too large.'},413)
+    try{
+      const a=JSON.parse(raw)
+      if(!valid(a))return json({error:'Provide public references.'},400)
+      return json(await researchCall('check_references',a))
+    }catch(e){
+      if(e instanceof SyntaxError)return json({error:'Invalid JSON.'},400)
+      if(e instanceof Error && e.message.startsWith('Provide '))return json({error:e.message},400)
+      return json({error:'Reference check unavailable.'},503)
+    }
+  }
+  if(url.pathname==='/api/reviews'){
+    if(!owner)return json({error:'Sign in to view your runs.'},401)
+    if(!db)return json({error:'Review storage unavailable.'},503)
+    if(req.method!=='GET')return json({error:'Method not allowed.'},405)
+    try{
+      const {results}=await db.prepare('SELECT id,profile,kind,step,state,started,updated,checkpoints,signal FROM reviews WHERE owner=? AND updated>=? ORDER BY started DESC, id DESC LIMIT 10').bind(owner,now-30*ttl).all<Run>()
+      return json(results.map(r=>{
+        const {signal,kind,...row}=r
+        const phase=progressPhase(r,names.findIndex(p=>p===r.profile)+2)
+        const state=phase==='pending'&&now-r.updated>=ttl?'expired':phase
+        return {...row,lane:laneFromKind(kind),diagnostics:diagnostics(signal),checkpoints:times(r.checkpoints),state}
+      }))
+    }catch{return json({error:'Review storage unavailable.'},503)}
+  }
+  if(req.method!=='POST')return new Response(null,{status:405,headers:{Allow:'POST'}})
+  if(!mcpOrigin(req))return json({error:'Same-origin requests only.'},403)
+  if(!isJSON(req))return json({error:'JSON required.'},415)
+  let raw:string|null
+  try{raw=await readBody(req,workspaceBodyLimit)}catch(e){return bodyErrorResponse(e)??json({error:'Request could not be read.'},400)}
+  if(raw===null)return json({error:'Request too large.'},413)
+  let msg:Input
+  try{msg=JSON.parse(raw)}catch{return json({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Invalid JSON'}})}
+  if(!valid(msg)||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return json({jsonrpc:'2.0',id:null,error:{code:-32600,message:'Invalid request'}})
+  // MCP notifications have no request ID. A fire-and-forget tools/call must
+  // never create a run or advance progress that no client can acknowledge.
+  if(!Object.hasOwn(msg,'id'))return new Response(null,{status:202,headers:{'Cache-Control':'no-store'}})
+  if(typeof msg.id!=='string' && (typeof msg.id!=='number'||!Number.isSafeInteger(msg.id)))return json({jsonrpc:'2.0',id:null,error:{code:-32600,message:'Invalid request'}})
+  if(msg.params!==undefined&&!valid(msg.params))return json({jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid params'}})
+  const rpc=(result:unknown)=>json({jsonrpc:'2.0',id:msg.id,result})
+  const info={name:'eutonos-recurse',title:'RECURSE',version:release}
+  const params=valid(msg.params)?msg.params:{}
+  if(msg.method==='server/discover')return rpc({supportedVersions:[version],capabilities:{tools:{}},serverInfo:info,instructions:guidance})
+  if(msg.method==='initialize'){
+    const requested=params.protocolVersion
+    return rpc({protocolVersion:typeof requested==='string'&&['2025-11-25','2025-06-18','2025-03-26',version].includes(requested)?requested:'2025-11-25',capabilities:{tools:{}},serverInfo:info,instructions:guidance})
+  }
+  if(msg.method==='ping')return rpc({})
+  if(msg.method==='tools/list')return rpc({tools})
+  if(msg.method!=='tools/call')return json({jsonrpc:'2.0',id:msg.id??null,error:{code:-32601,message:'Method not found'}})
+  const error=(text:string)=>rpc({isError:true,content:[{type:'text',text}]})
+  if(!owner)return error('Connect your private RECURSE plugin with ChatGPT.')
+  if(!valid(params.arguments)||typeof params.name!=='string')return error('Expected a tool name and arguments object.')
+  const name=params.name, args=params.arguments
+  const research=researchTools.some(t=>t.name===name)
+  const project=workspaceTools.some(t=>t.name===name)
+  if(name!=='workspace_write'&&raw.length>32768)return error('Request too large.')
+  if(research||project){
+    // A single JSON content block avoids echoing file contents twice. These calls
+    // never change review progress. Export and removal are dashboard-only.
+    if(project&&!db)return error('Project storage is unavailable.')
+    try{
+      const result=research?await researchCall(name,args):await workspaceCall(db!,owner,name,args)
+      return rpc({content:[{type:'text',text:JSON.stringify(result)}]})
+    }catch(e){
+      if(e instanceof Error && /^(Provide |Workspace )/.test(e.message))return error(e.message)
+      return error(research?'Reference check unavailable.':'Project operation unavailable. Reload the project before retrying.')
+    }
+  }
+  if(!db)return error('Review storage is unavailable. No pass was recorded.')
+  try{
+    const result=await call(db,owner,name,args,now)
+    return rpc({content:[{type:'text',text:JSON.stringify(result)}],structuredContent:result})
+  }catch(e){
+    return error(e instanceof ReviewError?e.message:(name==='start_review'?'Review start could not be confirmed. Check Recent activity for the matching run before attempting another start.':'Review could not be confirmed. Recover the same run before retrying.'))
+  }
+}

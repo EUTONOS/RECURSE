@@ -1,0 +1,94 @@
+.ws-panel { padding: 0; overflow: hidden }
+.ws-panel > p, .ws-form { padding: 26px }
+.ws-group, .ws-toolbar, .ws-id, .ws-id .link, .ws-list button, .ws-error {
+  display: flex; align-items: center; gap: 9px; min-width: 0
+}
+.ws-group, .ws-toolbar, .ws-id, .ws-error { flex-wrap: wrap }
+.ws-toolbar, .ws-error { justify-content: space-between }
+.ws-toolbar { padding: 20px 22px 0; gap: 12px }
+.ws-selector { flex: 1; flex-wrap: nowrap; min-width: min(285px,100%) }
+.ws-selector > svg, .ws-form h2 svg { color: var(--violet) }
+.ws-selector .chooser { min-width: 0; width: min(100%,390px) }
+.ws-selector select { width: 100%; max-width: none; font-size: 1rem; font-weight: 600; text-overflow: ellipsis }
+.ws .icon { flex: none }
+.ws-id { color: var(--muted); font-size: .8125rem; padding: 9px 22px 16px; gap: 5px 14px }
+.ws-id code { user-select: all }
+.ws-id .link { gap: 5px; min-height: 24px }
+.ws-id svg { width: 14px; height: 14px }
+.ws-body { display: grid; grid-template-columns: 260px minmax(0,1fr); border-top: 1px solid var(--line) }
+.ws-files { padding: 20px 16px; background: #fafbfe; border-right: 1px solid var(--line); min-width: 0 }
+.ws-files .line { margin-bottom: 14px }
+.ws-files .line span, .ws-files p, .ws-bottom span { color: var(--muted); font-size: .85rem; line-height: 1.5 }
+.ws-files .thin { flex: 1; padding: 0 8px; gap: 6px; white-space: nowrap }
+.ws-files p, .ws-list { margin-top: 15px }
+.ws-list { max-height: 47vh; overflow: auto; padding: 3px; margin-inline: -3px }
+.ws-list button { width: 100%; text-align: left; padding: 10px; border-radius: 8px; font-size: .91rem; line-height: 1.3 }
+.ws-list button:focus-visible { outline-offset: 0 }
+.ws-list button:disabled { opacity: .78 }
+.ws-list span { overflow-wrap: anywhere }
+.ws-list svg { width: 16px; height: 16px }
+.ws-list button:hover:enabled { background: #eff1f8 }
+.ws-list button[aria-current] { color: #4939c5; background: #eeecff; font-weight: 600 }
+.ws-editor { display: flex; flex-direction: column; padding: 18px 22px; min-width: 0 }
+.ws-editbar { margin-bottom: 12px; flex-wrap: nowrap }
+.ws-editbar strong { flex: 1; font-size: .94rem; overflow-wrap: anywhere }
+.ws-input {
+  flex: 1; min-width: 0; padding: 9px 12px; font: inherit; font-size: .94rem; color: inherit;
+  background: white; border: 1px solid var(--line); border-radius: 9px
+}
+.ws-input:focus-visible, .ws-editor textarea:focus-visible {
+  outline: none; border-color: #877be3; box-shadow: 0 0 0 3px #6857ef20
+}
+.ws-editor textarea, .ws-editor iframe {
+  flex: 1 0 auto; display: block; width: 100%; min-height: 260px; height: 48vh;
+  background: white; border: 1px solid #dce0ec; border-radius: 11px
+}
+.ws-editor textarea {
+  resize: vertical; padding: 16px; background: #fafbfe; tab-size: 2; white-space: pre;
+  font: .91rem/1.6 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace
+}
+.ws-bottom { margin-top: 14px; min-height: 43px }
+.ws-bottom > span { margin-right: auto }
+.ws-bottom .ws-over, .ws-remove:hover:enabled { color: #a32d24 }
+.ws-form label { display: block; margin: 20px 0 8px; overflow-wrap: anywhere; font-size: .94rem; line-height: 1.5 }
+.ws-form input { max-width: 440px; height: 43px; font-size: 1rem }
+.ws-danger { background: #a32d24; border-color: #a32d24 }
+.ws-danger:hover { background: #8e231b }
+.ws-error { background: #fff3ed; color: #8a3316; padding: 12px 22px; font-size: .93rem; overflow-wrap: anywhere }
+@media(max-width: 810px) {
+  .ws-body { grid-template-columns: minmax(0,1fr) }
+  .ws-files { border: 0; border-bottom: 1px solid var(--line); padding: 14px 18px }
+  .ws-files .line { float: left; height: 36px; margin: 0 8px 0 0 }
+  .ws-files .ws-group { justify-content: flex-end }
+  .ws-files .thin { flex: none }
+  .ws-list { display: flex; gap: 5px; max-height: none; margin-top: 8px }
+  .ws-list button { flex: none; width: auto; max-width: 90% }
+  .ws-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .ws-editor { padding: 16px 18px }
+  .ws-input, .ws-editor textarea { font-size: 1rem }
+}
+@media(max-width: 660px) {
+  .ws-panel { padding: 0 }
+  .ws-toolbar { padding: 14px 12px 0 }
+  .ws-toolbar > .ws-group { width: 100%; flex-wrap: nowrap }
+  .ws-toolbar .thin, .ws-editbar .thin { font-size: .82rem; padding: 0 8px; gap: 5px }
+  .ws-toolbar .thin { flex: 1; white-space: nowrap }
+  .ws-selector .chooser { width: 100% }
+  .ws-id { padding: 9px 12px 12px }
+  .ws-editor, .ws-files, .ws-panel > p, .ws-form, .ws-error { padding: 13px 12px }
+  .ws-bottom > span { flex: 1; min-width: 120px }
+  .ws-editor textarea { padding: 12px; height: 39svh }
+  .ws-form input { flex: 1 0 100% }
+}
+@media(max-width: 400px) {
+  .ws-files .line { float: none; height: auto; margin: 0 0 10px }
+  .ws-files .thin { flex: 1 }
+  .ws-toolbar .thin svg { display: none }
+  .ws-bottom > span { flex-basis: 100% }
+  .ws-bottom button { flex: 1 }
+}
+.ws-panel > p code { overflow-wrap: anywhere }
+.ws-recovery { padding: 12px 22px; background: #f4f2ff; overflow-wrap: anywhere }
+.ws-recovery p { margin: 0 0 8px; font-size: .9rem }
+.ws-recovery-toggle { margin-top: 10px; font-size: .82rem; color: var(--muted); line-height: 1.45 }
+.ws-recovery-toggle input { margin-right: 7px }
