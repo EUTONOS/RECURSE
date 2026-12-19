@@ -11,7 +11,7 @@ Install RECURSE for me from https://github.com/EUTONOS/RECURSE.
 
 Read the README and docs/SETUP.md. Obtain the complete source from the repository, not screenshots or a summary. Inspect the code, manifest and dependencies. Create a NEW owner-private ChatGPT Site called RECURSE using the supported Sites retained-template workflow. Register a fresh Site and persist its new project ID; preserve the D1 binding DB, SQL migrations, MCP capability and Sites authentication. Do not use another person's Site, identity, database, URLs or credentials.
 
-Install the locked dependencies, review the dependency audit, run the automated tests, TypeScript check and build, and review the result. Publish privately only. Verify deployment, owner-only access, the empty initial dashboard and MCP connection. Install RECURSE and verify the authenticated connection to my own Site's MCP server separately. If ChatGPT asks me to sign in, connect or approve that connection, stop and identify the exact action I need to take; then continue once authorized. Do not treat a listed plugin or successful Site deployment alone as proof that MCP invocation works. Run the quick test and verify its corresponding dashboard entry. Give me my private dashboard link and direct me to its Setup page. Do not claim a step worked unless it did.
+Install the locked dependencies, review the dependency audit, run the automated tests, TypeScript check and build, and review the result. Publish privately only. Verify deployment, owner-only access, the empty initial dashboard and MCP connection. Install RECURSE and verify the authenticated connection to my own Site's MCP server separately. If ChatGPT asks me to sign in, connect or approve that connection, stop and identify the exact action I need to take; then continue once authorized. Do not treat a listed plugin or successful Site deployment alone as proof that MCP invocation works. Run the quick test and verify its corresponding dashboard entry. Give me my private dashboard link and direct me to the quick test in docs/SETUP.md. Do not claim a step worked unless it did.
 ```
 
 **If the agent cannot retrieve the source:** Open [EUTONOS/RECURSE](https://github.com/EUTONOS/RECURSE), select **Code → Download ZIP**, attach the ZIP from Downloads/Files and send the same prompt. On desktop you can also extract the source to an empty folder and select that folder in a Site-capable Codex workspace. The source must include the hidden `.openai/hosting.json` manifest. A prompt alone does not replace the actual source.
@@ -28,7 +28,7 @@ Open the private link your agent gives you. Owner publication with MCP enabled n
 
 Do not connect to the maintainer's plugin or Site. Seeing RECURSE in the picker, opening the dashboard, or granting a plugin general permission does not by itself verify an authenticated MCP invocation.
 
-From the dashboard menu, open **Setup**. No custom instructions or separate skill are needed.
+No custom instructions or separate skill are needed. The dashboard’s **Set Up Dot** menu is only for the optional Dot default; the installation quick test is below.
 
 ## 3. Test it in Instant
 

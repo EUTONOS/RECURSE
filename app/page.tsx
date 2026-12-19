@@ -15,7 +15,7 @@ const labels=["2–5 passes","2 passes","3 passes","4 passes","5 passes","7 pass
 const depthUse=["Not sure? Let the agent choose.","Quick checks, small edits and simple questions.","Multi-step questions, plans and follow-up checks.","Difficult investigations or complex coding work.","Thorough review of complex, consequential work.","Explore the widest range, then test two key claims and revisit the result.","Keep working until the goal is met, then request a closing review."]
 const navigation=[
  {page:"reviews",label:"Home",Icon:HomeIcon},
- {page:"setup",label:"Setup",Icon:BookOpen},
+ {page:"setup",label:"Set Up Dot",Icon:BookOpen},
  {page:"test",label:"Test prompt",Icon:Clipboard},
  {page:"research",label:"Reference checker",Icon:BookOpenCheck},
  {page:"projects",label:"Workspaces",Icon:FolderOpen}
@@ -40,7 +40,7 @@ function breadth(profile:string){
  return questionRange(profile===persistentProfile?5:passCount(profile))+' questions per pass'
 }
 const autoNotes=standardNames.map((profile,i)=>breadth(profile)+' · '+depthUse[i+1])
-const firstTestPrompt="high "+firstTest
+const dotDefaultInstruction="Use the Recurse plugin on auto for every task for you and the native dot agents. If I ask for a different mode use that mode."
 const stageIcons=[FileText,ScanSearch,SearchCheck,ClipboardCheck,ShieldCheck,SearchCheck,ShieldCheck]
 function art(i:number){
   const curves=[]
@@ -359,7 +359,7 @@ export default function Home(){
     </div>
     {resume&&<p className="hint">{prompt?'Resume this run in its original chat.':'Enter the 32-character run ID after resume.'}</p>}
     <div className="actions"><CopyButton value={prompt}/><a className="secondary" target="_blank" rel="noreferrer" href="https://chatgpt.com/">Open ChatGPT<ExternalLink/></a></div>
-    <p className="hint">Use the @ menu if you need to bring RECURSE into your chat. <a className="link" href="#setup">Set up the plugin</a></p>
+    <p className="hint">Use the @ menu if you need to bring RECURSE into your chat. <a className="link" href="#setup">Set Up Dot</a></p>
    </section>
    <section className="panel sequence" style={styleOf(picked)}>
     <div className="line"><h2>{picked?<ScanSearch/>:<Sparkles/>}{resume?'Resume a run':persistent?'Persistent workflow':picked?'Pass sequence':'How Auto chooses'}</h2>{!resume&&picked>0&&<span className="tag">{profiles[picked]}</span>}</div>
@@ -374,32 +374,16 @@ export default function Home(){
   <div hidden={view!=='research'}><References/></div>
   {opened&&<div hidden={view!=='projects'}><Workspace/></div>}
   <div hidden={view!=='setup'} className="setup-view">
-   <div className="heading"><h1>Connect and test RECURSE</h1><p>Install the plugin and connect it to this private Site before running the test. No custom instruction is required.</p></div>
+   <div className="heading"><h1>Set Up Dot</h1><p>Optional: make RECURSE Auto the default for your Dot.</p></div>
    <section className="panel inside">
-   <h3>1. Install and connect</h3>
-   <p>Open <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">ChatGPT Plugins</a> and find your own RECURSE plugin. Install it if needed. Installation makes the tools available; the authenticated connection lets ChatGPT call this Site’s MCP server.</p>
-   <p>If ChatGPT prompts you to sign in or connect, verify that it is your own private Site and approve the connection. This may be automatic or may be requested again after a session expires or the plugin is updated. Persistent uses the same connection as other modes.</p>
-   <h3>2. Select the plugin</h3>
-   <p>Open a new ChatGPT chat and choose Instant. Type <b>@</b> and tap <b>RECURSE</b> in the menu. Look for the selected plugin in the message box.</p>
-   <p className="setup-help">Missing from the picker or receiving a connection error? Check the correct account and Site in ChatGPT Plugins, complete any authorization prompt, and open a fresh chat. Do not create another Site or make this one public.</p>
-   <h3>3. Paste this message and send</h3>
-   <div className="setup-example"><code>{firstTestPrompt}</code><CopyButton compact caption="Copy test message" value={firstTestPrompt}/></div>
-   <h3>4. Check the result</h3>
-   <p>Look for <strong>$76.79</strong> in the answer. Refresh <a href="#activity">Recent activity</a> and match the time to a new <strong>High 3/3</strong> run. Expand it to check for <strong>Explicit · New start tool</strong>. Full bars mean the final prompt was sent.</p>
-   <h3>Try Auto</h3><p>In a fresh Instant chat, select the plugin again and send just the question. Look for a new row marked <b>Auto</b>. The agent chooses between two and five passes.</p>
-   <div className="setup-example"><code>{firstTest}</code><CopyButton compact caption="Copy Auto test" value={firstTest}/></div>
-   <p>For a fixed depth, start with <code>med</code>, <code>high</code>, <code>xhigh</code>, <code>pro</code> or <code>ultra</code>. For Auto, omit the depth. Auto selects Medium through PRO. Ultra adds two passes to challenge key claims and reconcile the evidence.</p>
-   <h3>Try Persistent</h3>
-   <p>After selecting RECURSE, begin with <b>per</b>, <b>pers</b>, <b>persistent</b> or <b>persistence</b>. There is no fixed pass count. The model requests the next work pass or a PRO-style closing review. A gap in that review sends it back to work. If the model reports a blocker or pause to RECURSE, it gets instructions to investigate, fix the problem and verify the result on the same pass. Chat and tool limits still apply.</p>
-   <div className="setup-example"><code>per Build a small in-memory order queue. Test retries and fix any duplicate orders.</code></div>
-   <h3>How the model investigates</h3>
-   <p>Medium through Extra High ask for {questionRange(2)} questions per pass. PRO and Persistent ask for {questionRange(5)} and Ultra for {questionRange(7)}. The model investigates every question at its chosen depth. It walks through what might happen if an assumption changes, then checks the prediction against sources, code or tests.</p>
-   <h3>Optional tools</h3>
-   <p><a href="#research"><b>Reference checker</b></a> checks public DOI, PubMed or GitHub identifiers against their registries. It is not a full web search; open original sources to verify claims.</p>
-   <p><a href="#projects"><b>Workspaces</b></a> keeps text files across chats. Ask explicitly to save a file, or edit it here. For a self-contained HTML application, prepare a runnable preview and publish a private playable URL from Workspaces. Export a ZIP for standalone ChatGPT Sites deployment.</p>
-   <p>Review calls send only the depth choice and workflow, then progress identifiers. Reference checks and project files travel separately.</p>
-   <p className="note">Reviews depend on ChatGPT calling the tools. A final prompt sent confirms issuance, not execution or internal reasoning. Within 24 hours, find the matching run in its original chat, then copy its resume prompt from Activity. A final run restores the final assignment. No new Site or plugin is needed for each chat.</p>
-   <p className="setup-help">Building your own copy? See the <a href="https://github.com/EUTONOS/RECURSE" target="_blank" rel="noreferrer">RECURSE source and setup guide on GitHub</a>. Create a new private Site, rather than connecting to another person’s copy.</p>
+    <h3>Copy this into your Dot’s custom instructions</h3>
+    <div className="setup-example"><code style={{overflowWrap:"anywhere"}}>{dotDefaultInstruction}</code><CopyButton compact caption="Copy Dot instruction" value={dotDefaultInstruction}/></div>
+    <ul className="setup-paths">
+     <li><strong>ChatGPT mobile app:</strong> Open the sidebar, then go to <strong>Customize → Behavior</strong>. Choose your Dot’s tab if shown, paste under <strong>How [your Dot’s name] handles tasks</strong>, then tap the checkmark to save. If Behavior isn’t available, use your Dot’s chat instead.</li>
+     <li><strong>ChatGPT desktop app and web:</strong> In your Dot’s chat, paste the text and say “Add this to your custom instructions.” Approve the edit if prompted.</li>
+    </ul>
+    <p>To override Auto for one task, name a mode. For example: <code>Use RECURSE Pro for this review.</code></p>
+    <p className="setup-help">This instruction does not install RECURSE or grant access. <a href="https://learn.chatgpt.com/docs/dots/controls#set-custom-instructions" target="_blank" rel="noreferrer">Official Dot instructions</a>.</p>
    </section>
   </div>
  </main>
