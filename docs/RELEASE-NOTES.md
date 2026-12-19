@@ -1,3 +1,7 @@
+# Optional RECURSE use in Dot (2.4.7 source candidate)
+
+A connected native Dot agent can call RECURSE on a delegated task without an @ mention. Auto is the default when no depth is requested; an explicit mode in the task takes precedence. The [optional Dot instruction](SETUP.md#optional-dot-default) requests this behavior without granting access. Direct chat selection still works. A matching run verifies that one invocation, not every account or agent.
+
 # RECURSE 2.4.4 — public source preview
 
 Every mode asks the model to design and run an additional targeted check where authorized and feasible. Each workflow includes a concrete way to challenge the result. Persistent recovery also checks for failures the workaround may hide. All 104 tests passed. Live model adherence remains unverified.

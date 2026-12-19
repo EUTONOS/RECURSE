@@ -100,9 +100,37 @@ test('discovery requests only command and sequencing metadata',async()=>{
  assert.equal(start.name,'start_review')
  assert.deepEqual(Object.keys(start.inputSchema.properties),['mode','lane','start_key'])
  assert.deepEqual(start.inputSchema.required,['mode','lane','start_key'])
- assert.match(start.description,/selected.*@/)
+ assert.match(start.description,/direct or delegated work/)
+ assert.match(start.description,/@RECURSE selection is optional/)
  assert.equal(submit.name,'submit_review')
  assert.deepEqual(Object.keys(submit.inputSchema.properties).sort(),['action','command','run_id','ticket'])
+})
+
+test('Pro uses the same authenticated handshake for direct and delegated work, without a selector or provenance field',async()=>{
+ const db=storage(),owner=connect(db),other=connect(db,'person2'),anon=connect(db,'')
+ const [tool]=(await owner.rpc('tools/list')).tools
+ assert.match(tool.inputSchema.properties.mode.description,/user or delegated brief/)
+ assert.doesNotMatch(JSON.stringify(tool),/after @ selection|user selected @RECURSE/i)
+ const args={mode:'pro',lane:'review',start_key:'1'.repeat(32)}
+ await anon.error('start_review',args)
+ await owner.error('start_review',{...args,selected:true})
+ await owner.error('start_review',{...args,delegated:true})
+ assert.equal(db.sql.prepare('select count(*) n from reviews').get().n,0)
+ const direct=await owner.invoke('start_review',args)
+ const delegatedArgs={...args,start_key:'2'.repeat(32)}
+ let receipt=await owner.invoke('start_review',delegatedArgs)
+ assert.notEqual(receipt.run_id,direct.run_id)
+ assert.deepEqual({lane:direct.lane,next:direct.next_pass,assignment:direct.assignment,total:direct.passes_required},
+                 {lane:receipt.lane,next:receipt.next_pass,assignment:receipt.assignment,total:receipt.passes_required})
+ assert.deepEqual(await owner.invoke('start_review',delegatedArgs),receipt)
+ await other.error('submit_review',pass(receipt))
+ while(receipt.status==='pending')receipt=await owner.submit(pass(receipt))
+ assert.equal(receipt.status,'final')
+ assert.equal(receipt.next_pass,5)
+ assert.equal(receipt.passes_required,5)
+ assert.equal(receipt.passes_recorded,4)
+ assert.equal((await (await owner.log()).json()).length,2)
+ assert.deepEqual(await (await other.log()).json(),[])
 })
 
 test('picker messages copy only the task or leading mode and disambiguate common words',()=>{
@@ -114,7 +142,7 @@ test('picker messages copy only the task or leading mode and disambiguate common
  assert.equal(afterSelection(-2,'a'.repeat(32)).prompt,'resume '+'a'.repeat(32))
 })
 
-test('selected plugin supports automatic and fixed depths across all lanes, including recovery',async()=>{
+test('connected plugin supports automatic and fixed depths across all lanes, including recovery',async()=>{
  const schema=(await connect(storage()).rpc('tools/list')).tools[0].inputSchema.properties
  assert.deepEqual(schema.mode.enum,['med','high','xhigh','pro','auto_med','auto_high','auto_xhigh','auto_pro','ultra','per','pers','persistent','persistence'])
  for(const lane of schema.lane.enum)for(const [i,mode] of schema.mode.enum.slice(0,8).entries()){
@@ -139,7 +167,7 @@ test('selected plugin supports automatic and fixed depths across all lanes, incl
    assert.equal(log.profile,['Medium','High','Extra High','PRO'][i%4])
  }
 })
-test('new starts reject extra content, missing selection metadata, invalid lanes and anonymous requests',async()=>{
+test('new starts reject extra content, missing required arguments, invalid lanes and anonymous requests',async()=>{
  const db=storage(), u=connect(db), ok={mode:'high',lane:'general'}
  for(const args of [{},{mode:'high'},{lane:'review'},{...ok,mode:'auto'},{...ok,mode:'highly'},{...ok,lane:'other'},{...ok,prompt:'private'}])
    await u.error('start_review',args)
@@ -184,6 +212,8 @@ test('same handoff guidance on modern discovery and legacy initialization',async
  const discovery=await u.rpc('server/discover')
  const init=await u.rpc('initialize')
  assert.match(discovery.instructions,/pending.*submit.*final/i)
+ assert.match(discovery.instructions,/direct or delegated work; @RECURSE is optional/)
+ assert.doesNotMatch(discovery.instructions,/only when @RECURSE selected/i)
  assert.equal(init.instructions,discovery.instructions)
  assert.equal(discovery.serverInfo.title,'RECURSE')
  assert.equal(init.serverInfo.title,'RECURSE')

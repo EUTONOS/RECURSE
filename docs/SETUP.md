@@ -42,7 +42,17 @@ From the dashboard menu, open **Setup**. No custom instructions or separate skil
 3. The answer should be $76.79. Return to your dashboard, look for High in the tracker and a new 3/3 row in Recent activity. A full bar means the final assignment was sent. Check the answer separately.
 4. Select RECURSE in another new chat, send the same question without `high`, and check for an Auto run. Auto decides between two and five passes.
 
-Each message needs the `@` plugin selection. To choose a specific depth, type `med`, `high`, `xhigh`, `pro` or `ultra` before your task. The aliases `medium`, `extra` and `extra high` also work. Use `per`, `pers`, `persistent` or `persistence` for open-ended work. No depth word means Auto. Use explicit `auto` if your task begins with a word that might be mistaken for a depth command.
+The picker is optional when the connected tool is already available in the current chat or agent task. If it is missing, selecting it can help; typing a depth word alone cannot install or authorize it. To choose a specific depth, type `med`, `high`, `xhigh`, `pro` or `ultra` before your task. The aliases `medium`, `extra` and `extra high` also work. Use `per`, `pers`, `persistent` or `persistence` for open-ended work. No depth word means Auto. Use explicit `auto` if your task begins with a word that might be mistaken for a depth command.
+
+### Optional Dot default
+
+Once the connection works, you can put the following in your Dot’s custom instructions. Skip this if you prefer to request reviews individually.
+
+```text
+Use the Recurse plugin on auto for every task for you and the native dot agents. If I ask for a different mode use that mode.
+```
+
+To test delegation, ask your Dot: “Have a native Dot agent use RECURSE Pro to check the invoice above and report the total and its run ID.” Have the worker make the call itself, then match that ID to a PRO run on your dashboard. The explicit mode overrides Auto. The preference neither installs the plugin nor grants it to every agent, chat or account. If the worker lacks the connected tool, have it report that; a parent’s run is not a worker’s run.
 
 ## 4. Try Ultra and read the tracker
 
@@ -74,7 +84,7 @@ Persistent checks in repeatedly until the model requests a closing review. Every
 - **RECURSE is missing from the picker:** Open [Plugins](https://chatgpt.com/plugins) and look for your own created plugin. Verify the correct account and workspace, then open a fresh chat. If the plugin appears after publication but needs a connection, approve it. Do not create another Site unnecessarily.
 - **Sign-in or Connect prompt after an update:** Site publication refreshes the plugin's tool definitions. An expired, renewed or missing authenticated connection can require authorization again, even with the plugin installed. Verify the Site/account, complete the connection if prompted, open a fresh chat and run the quick test. Do not change Site visibility or broaden permissions as a workaround. RECURSE uses the same MCP connection for all modes; Persistent does not require a separate connection. If the prompt recurs after confirmation, report the exact error and whether the matching run appeared; do not assume an application bug or create a duplicate Site.
 - **Lost start response:** With the current tool schema, the model generates a random start key and retries the same mode, lane and key to recover the original run. No key needs to be pasted by you. For a cached legacy schema, check Recent activity first.
-- **Review stops early:** Find the matching run in Recent activity. Within 24 hours, copy its resume prompt into the **original** chat after selecting RECURSE again. Do not start a duplicate run blindly. Full progress means the final assignment was issued, not independently executed.
+- **Review stops early:** Find the matching run in Recent activity. Within 24 hours, copy its resume prompt in the **original** chat or task with RECURSE available; use the picker if needed. Do not start a duplicate run blindly. Full progress means the final assignment was issued, not independently executed.
 - **Reference lookup fails:** Public provider rate limits and errors are not evidence that the reference does not exist.
 - **Project files:** Ask RECURSE explicitly to save text/code. Avoid credentials or secrets. Export a snapshot before removing a project. The workspace stores files but does not execute code or publish Sites itself.
 - **Security:** Keep the Site private. Only the Sites authentication gateway provides the trusted identity that the hosted code uses. Review the [security guide](../SECURITY.md). The source is a public preview; see the [validation checklist](RELEASE-CHECKLIST.md).

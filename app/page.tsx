@@ -157,7 +157,7 @@ function LogRow({row:r,now,offset,pausedAt,latest}:{row:Run;now:number;offset:nu
    {open&&<div className="detail"><div className="runid"><span>Run <code>{r.id}</code></span><CopyButton compact caption="Copy ID" value={r.id}/></div>
    {!latest&&<HistoryTimeline run={r} offset={offset} pausedAt={pausedAt}/>}
    <RunDiagnostics run={r} now={now}/>
-   {canResume?<><p>In the original chat, select RECURSE with @ and paste the resume prompt. {r.state==='final'&&(total===null?'It restores the closing review.':'It restores the final assignment. No final check-in is expected.')}</p><CopyButton compact caption="Copy resume prompt" value={'resume '+r.id}/></>:<p>{(r.state==='final'||r.state==='pending'||r.state==='expired')?'The 24-hour recovery window has expired or its timing is unavailable.':'This run cannot be resumed.'}</p>}</div>}
+   {canResume?<><p>Paste the resume prompt in the original chat or task. In chat, use @RECURSE if needed to bring in the plugin. {r.state==='final'&&(total===null?'It restores the closing review.':'It restores the final assignment. No final check-in is expected.')}</p><CopyButton compact caption="Copy resume prompt" value={'resume '+r.id}/></>:<p>{(r.state==='final'||r.state==='pending'||r.state==='expired')?'The 24-hour recovery window has expired or its timing is unavailable.':'This run cannot be resumed.'}</p>}</div>}
  </div>
 }
 type Snapshot={runs:Run[];pinned:Run|null;now:number;offset:number}
@@ -250,7 +250,7 @@ function CommandGuide(){
  return <details className="panel command-guide">
   <summary className="guide-toggle"><span><BookOpen aria-hidden="true"/>How to use RECURSE</span><ChevronDown className="guide-chevron" aria-hidden="true"/></summary>
   <div className="guide-content">
-  <p className="guide-intro">Type <strong>@</strong> in ChatGPT and select <strong>RECURSE</strong> from the menu. Then type your task and hit send. Auto picks the depth. To choose it yourself, put a mode word before your task.</p>
+  <p className="guide-intro">Ask for a RECURSE review. If the tool is not already available in your chat, use the <strong>@</strong> menu to select <strong>RECURSE</strong>. Auto picks the depth. To choose it yourself, put a mode word before your task.</p>
   <p className="guide-intro">Each pass asks the model to investigate every question it generates. The model decides how deep to go, explores alternative scenarios and checks predictions against evidence.</p>
   <ol className="command-list" role="list">
    {profiles.map((name,i)=><li className="command-module" role="listitem" key={name} style={styleOf(i)}>
@@ -262,7 +262,7 @@ function CommandGuide(){
    <li className="command-resume" role="listitem"><span className="command-index" aria-hidden="true">{profiles.length+1}.</span><div><code>resume RUN_ID</code><span>Resume an interrupted review in its original chat within 24 hours. Find its resume prompt in Recent activity.</span></div></li>
   </ol>
   <p className="guide-example">Try <code>per Fix the failing tests and verify the changes.</code> Use <code>auto</code> first if “per” is part of the task.</p>
-  <p className="guide-help">Select the plugin for each request. If your task starts with a mode word, put <code>auto</code> first. <a href="#setup">Try a quick test</a>.</p>
+  <p className="guide-help">Agents with access can use RECURSE directly or on delegated work. The @ picker is optional. If your task starts with a mode word, put <code>auto</code> first. <a href="#setup">Try a quick test</a>.</p>
   </div>
  </details>
 }
@@ -328,7 +328,7 @@ export default function Home(){
    <footer><LockKeyhole/>Recent activity shows up to 10 runs from the last 30 days. The latest stays on the tracker until a new run starts. Prompt and answer text stay out of the log.</footer>
   </div>}
   <div hidden={view!=='test'}>
-  <div className="heading"><h1>Try a RECURSE prompt</h1><p>Choose a depth and copy the prompt. In ChatGPT, type @, pick RECURSE and paste the prompt after it.</p></div>
+  <div className="heading"><h1>Try a RECURSE prompt</h1><p>Choose a depth and copy the prompt. In ChatGPT, paste the prompt with RECURSE available. Use the @ picker if needed.</p></div>
   <div className="profiles" role="group" aria-label="Review depth">{profiles.map((p,i)=><button key={p} className={'profile '+(!resume&&picked===i?'selected':'')} style={styleOf(i)} aria-pressed={!resume&&picked===i} onClick={()=>chooseMode(i)}>
    <span className="pname">{p}</span><span className="radio">{!resume&&i===picked&&<Check/>}</span>
    <Glyph i={i}/><span className="description">{labels[i]}</span></button>)}</div>
@@ -344,7 +344,7 @@ export default function Home(){
     </div>
     {resume&&<p className="hint">{prompt?'Resume this run in its original chat.':'Enter the 32-character run ID after resume.'}</p>}
     <div className="actions"><CopyButton value={prompt}/><a className="secondary" target="_blank" rel="noreferrer" href="https://chatgpt.com/">Open ChatGPT<ExternalLink/></a></div>
-    <p className="hint">Select the plugin from the @ menu before pasting. <a className="link" href="#setup">Set up the plugin</a></p>
+    <p className="hint">Use the @ menu if you need to bring RECURSE into your chat. <a className="link" href="#setup">Set up the plugin</a></p>
    </section>
    <section className="panel sequence" style={styleOf(picked)}>
     <div className="line"><h2>{picked?<ScanSearch/>:<Sparkles/>}{resume?'Resume a run':persistent?'Persistent workflow':picked?'Pass sequence':'How Auto chooses'}</h2>{!resume&&picked>0&&<span className="tag">{profiles[picked]}</span>}</div>
