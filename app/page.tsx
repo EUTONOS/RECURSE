@@ -13,7 +13,6 @@ const hues=["#5a4bdf","#068b89","#2171d0","#994ac7","#db6224","#35445e","#14735d
 const pale=["#f0eeff","#e9f9f5","#edf5ff","#f8edff","#fff1e8","#e9edf4","#e1f7ed"]
 const labels=["2–5 passes","2 passes","3 passes","4 passes","5 passes","7 passes","Open-ended"]
 const depthUse=["Not sure? Let the agent choose.","Quick checks, small edits and simple questions.","Multi-step questions, plans and follow-up checks.","Difficult investigations or complex coding work.","Thorough review of complex, consequential work.","Explore the widest range, then test two key claims and revisit the result.","Keep working until the goal is met, then request a closing review."]
-const shortcuts=["Just your task","med or medium","high","xhigh, extra or extra high","pro","ultra","per, pers, persistent or persistence"]
 const navigation=[
  {page:"reviews",label:"Home",Icon:HomeIcon},
  {page:"setup",label:"Setup",Icon:BookOpen},
@@ -247,22 +246,38 @@ function ActivityLog(){
  </>
 }
 function CommandGuide(){
+ const modes=[
+  {name:"Auto",shortcut:<></>,label:"",description:"No shortcut needed. RECURSE chooses how many passes to use."},
+  {name:"Medium",shortcut:<><code>med</code> or <code>medium</code></>,label:"2 passes.",description:"Answer the question, then give it a quick second look."},
+  {name:"High",shortcut:<><code>high</code></>,label:"3 passes.",description:"Dig into follow-up questions and check the first answer."},
+  {name:"Extra High",shortcut:<><code>xhigh</code>, <code>extra</code>, or <code>extra high</code></>,label:"4 passes.",description:"Compare more possibilities before settling on an answer."},
+  {name:"Pro",shortcut:<><code>pro</code></>,label:"5 passes.",description:"Investigate what’s still uncertain and check the evidence before answering."},
+  {name:"Ultra",shortcut:<><code>ultra</code></>,label:"7 passes.",description:"Test the claims the answer depends on and revise anything that doesn’t hold up."},
+  {name:"Persistent",shortcut:<><code>pers</code>, <code>per</code>, <code>persistent</code>, or <code>persistence</code></>,label:"No fixed pass count.",description:"Keep working and checking for gaps until the task is done or the run stops."},
+ ]
  return <details className="panel command-guide">
   <summary className="guide-toggle"><span><BookOpen aria-hidden="true"/>How to use RECURSE</span><ChevronDown className="guide-chevron" aria-hidden="true"/></summary>
   <div className="guide-content">
-  <p className="guide-intro">Ask for a RECURSE review. If the tool is not already available in your chat, use the <strong>@</strong> menu to select <strong>RECURSE</strong>. Auto picks the depth. To choose it yourself, put a mode word before your task.</p>
-  <p className="guide-intro">Each pass asks the model to investigate every question it generates. The model decides how deep to go, explores alternative scenarios and checks predictions against evidence.</p>
-  <ol className="command-list" role="list">
-   {profiles.map((name,i)=><li className="command-module" role="listitem" key={name} style={styleOf(i)}>
-    <span className="command-index" aria-hidden="true">{i+1}.</span>
-    <span className="command-glyph"><Glyph i={i}/></span>
-    <div className="command-info"><strong>{name}</strong><code>{shortcuts[i]}</code><span className="command-use">{i>0&&<b>{breadth(name)} · </b>}{depthUse[i]}</span></div>
-    <span className="pass-label">{labels[i]}</span>
-   </li>)}
-   <li className="command-resume" role="listitem"><span className="command-index" aria-hidden="true">{profiles.length+1}.</span><div><code>resume RUN_ID</code><span>Resume an interrupted review in its original chat within 24 hours. Find its resume prompt in Recent activity.</span></div></li>
-  </ol>
-  <p className="guide-example">Try <code>per Fix the failing tests and verify the changes.</code> Use <code>auto</code> first if “per” is part of the task.</p>
-  <p className="guide-help">Agents with access can use RECURSE directly or on delegated work. The @ picker is optional. If your task starts with a mode word, put <code>auto</code> first. <a href="#setup">Try a quick test</a>.</p>
+   <p className="guide-intro">In a ChatGPT or Dot conversation, type <code>@</code> and select <strong>RECURSE</strong>. Then type your prompt and send it. To pick a mode, put its shortcut before your prompt.</p>
+   <ul className="guide-intro" style={{paddingInlineStart:"1.25rem",overflowWrap:"anywhere"}}>
+    <li><code>@RECURSE [your prompt]</code> for Auto</li>
+    <li><code>@RECURSE med [your prompt]</code> for Medium</li>
+    <li><code>@RECURSE high [your prompt]</code> for High</li>
+    <li><code>@RECURSE xhigh [your prompt]</code> for Extra High</li>
+    <li><code>@RECURSE pro [your prompt]</code> for Pro</li>
+    <li><code>@RECURSE ultra [your prompt]</code> for Ultra</li>
+    <li><code>@RECURSE pers [your prompt]</code> for Persistent</li>
+   </ul>
+   <p className="guide-example"><strong>Try it:</strong> <code style={{overflowWrap:"anywhere"}}>@RECURSE med Explain how a heat pump works.</code></p>
+   <ol className="command-list" role="list">
+    {modes.map(({name,shortcut,label,description},i)=><li className="command-module" role="listitem" key={name} style={styleOf(i)}>
+     <span className="command-index" aria-hidden="true">{i+1}.</span>
+     <span className="command-glyph"><Glyph i={i}/></span>
+     <div className="command-info"><strong>{name}</strong>{label&&<span>{shortcut}</span>}<span className="command-use">{description}</span></div>
+     {label&&<span className="pass-label">{label}</span>}
+    </li>)}
+    <li className="command-resume" role="listitem"><span className="command-index" aria-hidden="true">{modes.length+1}.</span><div><span>Need to pick up an interrupted run? Find its resume prompt in <strong>Recent activity</strong> and paste it into the original chat.</span></div></li>
+   </ol>
   </div>
  </details>
 }

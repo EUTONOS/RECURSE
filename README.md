@@ -27,31 +27,37 @@ You need an eligible ChatGPT account with Site hosting and Site-hosted MCP plugi
 
 ## How to use RECURSE
 
-1. Ask for a RECURSE review. If the connected tool is already available to this chat or native Dot agent, no mention is required. Otherwise, type `@` and select **RECURSE** in the picker if your client offers it.
-2. Type your prompt and hit send. If you want a specific review depth, type its word before your prompt. Otherwise, RECURSE chooses Auto.
-3. Open your dashboard to see the review's progress.
+In a ChatGPT or Dot conversation, type `@` and select **RECURSE**. Then type your prompt and send it. To pick a mode, put its shortcut before your prompt.
 
-| Start your request with | Mode | Passes | Questions per pass |
-| --- | --- | ---: | ---: |
-| Your task alone or `auto` before it | Auto | 2–5 | Follows the selected depth |
-| `med` or `medium` | Medium | 2 | 2–5 |
-| `high` | High | 3 | 2–5 |
-| `xhigh`, `extra` or `extra high` | Extra High | 4 | 2–5 |
-| `pro` | PRO | 5 | 3–10 |
-| `ultra` | Ultra | 7 | 4–15 |
-| `per`, `pers`, `persistent`, `persistence` | Persistent | Open-ended | 3–10 |
+- `@RECURSE [your prompt]` for Auto
+- `@RECURSE med [your prompt]` for Medium
+- `@RECURSE high [your prompt]` for High
+- `@RECURSE xhigh [your prompt]` for Extra High
+- `@RECURSE pro [your prompt]` for Pro
+- `@RECURSE ultra [your prompt]` for Ultra
+- `@RECURSE pers [your prompt]` for Persistent
 
-Auto chooses Medium through PRO. Choose Ultra explicitly for the widest investigation and two extra verification passes, or Persistent for open-ended work until the goal is complete.
+**Try it:** `@RECURSE med Explain how a heat pump works.`
 
-For example, ask for a RECURSE review and send:
+**Auto** · No shortcut needed. RECURSE chooses how many passes to use.
 
-```text
-pro Review this code for bugs, then fix and test them.
-```
+**Medium** · `med` or `medium` · **2 passes.** Answer the question, then give it a quick second look.
 
-PRO asks for five passes. A mention is one way to request the tool; a depth word alone does not connect it. Use `auto` if the task itself begins with a depth word, as in `auto High school admissions requirements`.
+**High** · `high` · **3 passes.** Dig into follow-up questions and check the first answer.
 
-### Optional: make Auto your Dot default
+**Extra High** · `xhigh`, `extra`, or `extra high` · **4 passes.** Compare more possibilities before settling on an answer.
+
+**Pro** · `pro` · **5 passes.** Investigate what’s still uncertain and check the evidence before answering.
+
+**Ultra** · `ultra` · **7 passes.** Test the claims the answer depends on and revise anything that doesn’t hold up.
+
+**Persistent** · `pers`, `per`, `persistent`, or `persistence` · **No fixed pass count.** Keep working and checking for gaps until the task is done or the run stops.
+
+Need to pick up an interrupted run? Find its resume prompt in **Recent activity** and paste it into the original chat.
+
+## Optional: make Auto your Dot default
+
+A connected native Dot agent can use RECURSE without an @ mention. The picker remains a useful way to bring RECURSE into a direct conversation.
 
 After [installing and connecting your own plugin](docs/SETUP.md), copy this into your Dot’s custom instructions if you want Auto on every task:
 
