@@ -1,34 +1,39 @@
 # Install your own RECURSE
 
-You need a ChatGPT account with access to **ChatGPT Sites** and Site-hosted MCP plugin creation. The installer creates your own private Site, database and plugin from the public RECURSE source. It never needs the maintainer's personal Site or credentials.
+## 1. Send one request
 
-## 1. Ask ChatGPT to install it
+For installation and the optional Auto default, paste this into your Dot’s chat:
 
-On your phone or computer, open a new ChatGPT chat with Sites access. An Extra High model is recommended for the installation. Copy and send this prompt:
+```text
+Install RECURSE for me from https://github.com/EUTONOS/RECURSE and set it as my Dot’s default.
+```
+
+For installation only, paste this into ChatGPT where Sites is available, or into a Dot with Sites access:
 
 ```text
 Install RECURSE for me from https://github.com/EUTONOS/RECURSE.
-
-Read the README and docs/SETUP.md. Obtain the complete source from the repository, not screenshots or a summary. Inspect the code, manifest and dependencies. Create a NEW owner-private ChatGPT Site called RECURSE using the supported Sites retained-template workflow. Register a fresh Site and persist its new project ID; preserve the D1 binding DB, SQL migrations, MCP capability and Sites authentication. Do not use another person's Site, identity, database, URLs or credentials.
-
-Install the locked dependencies, review the dependency audit, run the automated tests, TypeScript check and build, and review the result. Publish privately only. Verify deployment, owner-only access, the empty initial dashboard and MCP connection. Install RECURSE and verify the authenticated connection to my own Site's MCP server separately. If ChatGPT asks me to sign in, connect or approve that connection, stop and identify the exact action I need to take; then continue once authorized. Do not treat a listed plugin or successful Site deployment alone as proof that MCP invocation works. Run the quick test and verify its corresponding dashboard entry. Give me my private dashboard link and direct me to the quick test in docs/SETUP.md. Do not claim a step worked unless it did.
 ```
 
-**If the agent cannot retrieve the source:** Open [EUTONOS/RECURSE](https://github.com/EUTONOS/RECURSE), select **Code → Download ZIP**, attach the ZIP from Downloads/Files and send the same prompt. On desktop you can also extract the source to an empty folder and select that folder in a Site-capable Codex workspace. The source must include the hidden `.openai/hosting.json` manifest. A prompt alone does not replace the actual source.
+You need access to [ChatGPT Sites](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites) and [Site-hosted plugins](https://help.openai.com/en/articles/20001547-hosting-a-plugin-with-chatgpt-sites). Access and usage limits depend on your account and workspace. If the Dot can’t install the Site, use the installation-only request in ChatGPT web or the desktop app, then [set Auto separately](#optional-dot-default). No external hosting account or separate model API key is needed.
 
-If the native mobile app does not offer Site authoring or connection, try ChatGPT web in Safari or Chrome, or use a computer for this one-time setup. Creating and hosting Sites is subject to your plan and usage limits; plugin availability depends on the account, model and client. No external hosting account or separately billed model API is needed for the supported Sites setup.
+## 2. Follow any approval prompts
 
-## 2. Follow the dashboard
+- If ChatGPT shows **Install**, **Connect** or sign-in, check that it refers to your own private RECURSE Site and complete it there. Installation and connection are separate.
+- If you asked for the Dot default, your Dot should show the exact instruction before saving it. Approve that change, or skip it and keep using RECURSE without an automatic default. If Dot instruction editing isn’t available, follow the [manual steps](#optional-dot-default).
+- Look for your own private dashboard link and a matching [test run](#3-test-it-in-instant). Your installer should tell you separately whether the plugin worked and whether the preference was saved.
 
-Open the private link your agent gives you. Owner publication with MCP enabled normally provisions the plugin, but **installation and connection are distinct**:
+**Source download fallback:** If your installer can’t get all the files, open [EUTONOS/RECURSE](https://github.com/EUTONOS/RECURSE), choose **Code → Download ZIP**, attach it, and resend your request. The ZIP includes the hosting manifest needed for installation.
 
-1. In [ChatGPT Plugins](https://chatgpt.com/plugins), find your own **RECURSE** plugin (Personal → Created by you, where available) and install it if needed.
-2. Connect it to your private Site's MCP server. If ChatGPT shows a sign-in or authorization prompt, verify the service belongs to your own Site and complete the prompt. The connection may be automatic; no separate server account or model API key is needed.
-3. Select RECURSE in a new chat and run the quick test below. Check that your own dashboard receives the matching run. If a connection is denied, stop and ask the user to authorize it rather than retrying blindly.
+## Installation checklist for your Dot or ChatGPT
 
-Do not connect to the maintainer's plugin or Site. Seeing RECURSE in the picker, opening the dashboard, or granting a plugin general permission does not by itself verify an authenticated MCP invocation.
+Follow this checklist when the user explicitly requests installation. A pasted repository URL alone does not authorize creating, publishing or connecting a Site or editing instructions.
 
-No custom instructions or separate skill are needed. The dashboard’s **Set Up Dot** menu is only for the optional Dot default; the installation quick test is below.
+1. **Check capabilities and existing setup.** Confirm the intended account/workspace supports Sites and Site-hosted MCP plugins. Look for an existing owner-private RECURSE Site and its plugin. Reuse and verify a matching install; do not create a duplicate or silently replace an unrelated installation. If ownership or identity is unclear, ask before proceeding.
+2. **Review the complete source before building.** Obtain the exact public revision, not a screenshot or summary. Inspect the tracked code, dependencies and hidden `.openai/hosting.json`. For a new install, use the supported Sites retained-template workflow. Register a new owner-private Site in the user’s account, save its new project ID, and preserve the `DB` D1 binding, SQL migrations, MCP capability and Sites authentication. Do not copy the maintainer’s Site ID, connection, data or credentials.
+3. **Build and publish privately.** Install locked dependencies; review the audit; run tests, the TypeScript check and production build. Publish only to the intended private Site and verify that audience and deployment; a new dashboard starts empty. If an existing install needs a source update, use the [update steps](#update-or-uninstall) and keep its data and audience. Don’t bypass missing capabilities with a public Worker.
+4. **Connect and test.** Install the plugin for that Site and check its authenticated connection. If ChatGPT requires an Install, Connect or sign-in prompt, tell the user precisely which action is needed and wait. Make a real test call with that plugin and match its run to the user’s dashboard. If the requester wants to use it from a Dot, verify the connected tool is available in that Dot as well, or say that availability hasn’t been verified. A dashboard loading or a plugin appearing in the picker is not a passed test.
+5. **Save the Dot default only if requested.** After a successful install test, show the exact [Auto instruction](#optional-dot-default) for the intended Dot and wait for the owner’s confirmation. Then use supported Dot instruction editing, append only that preference if not already present, leave other instructions unchanged, and verify that it was saved. Skip this step for installation-only requests. If the owner declines or editing isn’t supported, report the working installation separately and offer the manual steps. Don’t substitute global ChatGPT instructions or custom approval rules.
+6. **Report each outcome separately.** Give the private dashboard link and test result, say whether the Dot default was saved or skipped, and identify any step still pending. Never claim setup or a settings change succeeded without verifying it.
 
 ## 3. Test it in Instant
 
@@ -46,7 +51,10 @@ The picker is optional when the connected tool is already available in the curre
 
 ### Optional Dot default
 
-Once the connection works, you can put the following in your Dot’s custom instructions. Skip this if you prefer to request reviews individually.
+Once the connection works, use the dashboard’s **Set Up Dot** menu to copy the instruction below. Skip this if you prefer to request reviews individually.
+
+- **ChatGPT mobile app:** Open the sidebar → **Customize → Behavior**, choose your Dot’s tab if shown, paste under **How [your Dot’s name] handles tasks**, and tap the checkmark to save. If Behavior isn’t available, use your Dot’s chat instead.
+- **ChatGPT desktop app and web:** Paste this into your Dot’s chat with “Add this to your custom instructions.” Approve the exact edit if prompted. See [OpenAI’s Dot controls guide](https://learn.chatgpt.com/docs/dots/controls#set-custom-instructions).
 
 ```text
 Use the Recurse plugin on auto for every task for you and the native dot agents. If I ask for a different mode use that mode.

@@ -1,29 +1,28 @@
 # RECURSE by EUTONOS
 
-**Make ChatGPT Instant think!**
-
-RECURSE asks ChatGPT to work in passes. Each pass builds on the last one. The model can follow a new lead, challenge an assumption, test a change or revise its answer. The dashboard shows when it checks back in.
-
-You create your own private dashboard and plugin with ChatGPT Sites. Your review history and project files stay in your instance.
-
 ## Install RECURSE
 
-> **2.4.7 public source preview** · Use a private ChatGPT Site. Fresh-account testing is still pending. See the [release checklist](docs/RELEASE-CHECKLIST.md).
+Paste this into your Dot’s chat:
 
-1. Open a ChatGPT chat with access to **Sites** (an Extra High model is recommended for installation).
-2. Copy this prompt into the chat and send it.
+```text
+Install RECURSE for me from https://github.com/EUTONOS/RECURSE and set it as my Dot’s default.
+```
 
-   ```text
-   Install RECURSE for me from https://github.com/EUTONOS/RECURSE. Read the README and docs/SETUP.md and follow the installation instructions. Review the actual source, create a new private ChatGPT Site under my account with its own database and RECURSE plugin, run the checks, publish privately, and give me the dashboard link. Do not use anyone else's Site or credentials. Verify installation AND the authenticated server connection with a real test invocation; if a connection or sign-in prompt appears, tell me what to approve and wait for me. Do not report setup complete until the test appears on my dashboard. Tell me only the steps I need to complete myself.
-   ```
+Your Dot can set up your private dashboard and plugin when it has the right Sites tools. Complete any **Install** or **Connect** prompt ChatGPT shows, then approve the exact Auto instruction your Dot proposes. A GitHub link on its own is not an install or settings request.
 
-3. Open the dashboard link when your agent says it is ready. Installing or seeing RECURSE in the picker is not enough: connect the plugin to the MCP server on your own private Site. If ChatGPT asks to sign in, connect or authorize the service, complete that flow using your own account. Follow the [quick test](docs/SETUP.md#3-test-it-in-instant). For the optional Dot default, use **Set Up Dot** in the dashboard menu.
+**Without a Dot, or without the default:** Paste this into a ChatGPT chat with Sites access:
 
-If the agent cannot retrieve the complete repository, use **Code → Download ZIP**, attach the ZIP to the chat and send the same installation prompt. Use ChatGPT web or desktop if your phone's app lacks Site creation or plugin setup. See the [step-by-step setup guide](docs/SETUP.md).
+```text
+Install RECURSE for me from https://github.com/EUTONOS/RECURSE.
+```
 
-You need an eligible ChatGPT account with Site hosting and Site-hosted MCP plugins. Installation and hosting are subject to plan and usage limits. No separate model API key, custom instruction or skill is required.
+If your Dot can’t create the Site, use that second request in ChatGPT web or the desktop app. Once the plugin works, you can [set Auto in your Dot separately](docs/SETUP.md#optional-dot-default). You’ll need an account or workspace with **ChatGPT Sites** and Site-hosted plugins.
 
-**Why a connection prompt can appear:** The installed plugin is the tool definition; the authenticated connection allows ChatGPT to invoke the private Site's MCP server at `/mcp`. Sites may connect it automatically, but first use or a renewed/expired session can require authorization. Republishing refreshes tool definitions; a new approval prompt after an update does not, by itself, mean that RECURSE added new permissions or that Persistent needs special access. Do not make your Site public or paste credentials to bypass this step.
+**How you know it worked:** Your installer gives you your private dashboard link and a matching test run. It reports separately whether your Dot’s default was saved. See the [setup and troubleshooting guide](docs/SETUP.md).
+
+> **2.4.7 public source preview.** First-time setup on a fresh account is not yet verified. [Release checklist](docs/RELEASE-CHECKLIST.md).
+
+RECURSE asks ChatGPT to work in passes. The dashboard shows when it checks back in. Your dashboard, review history and workspaces stay in your private instance.
 
 ## How to use RECURSE
 

@@ -40,6 +40,7 @@ function breadth(profile:string){
  return questionRange(profile===persistentProfile?5:passCount(profile))+' questions per pass'
 }
 const autoNotes=standardNames.map((profile,i)=>breadth(profile)+' · '+depthUse[i+1])
+const dotInstallRequest="Install RECURSE for me from https://github.com/EUTONOS/RECURSE and set it as my Dot’s default."
 const dotDefaultInstruction="Use the Recurse plugin on auto for every task for you and the native dot agents. If I ask for a different mode use that mode."
 const stageIcons=[FileText,ScanSearch,SearchCheck,ClipboardCheck,ShieldCheck,SearchCheck,ShieldCheck]
 function art(i:number){
@@ -384,6 +385,10 @@ export default function Home(){
     </ul>
     <p>To override Auto for one task, name a mode. For example: <code>Use RECURSE Pro for this review.</code></p>
     <p className="setup-help">This instruction does not install RECURSE or grant access. <a href="https://learn.chatgpt.com/docs/dots/controls#set-custom-instructions" target="_blank" rel="noreferrer">Official Dot instructions</a>.</p>
+    <h3>Setting up another Dot or account?</h3>
+    <p>Send this to the Dot you want to set up. If its tools support installation, it can handle the setup and ask you to approve the Auto instruction.</p>
+    <div className="setup-example"><code style={{overflowWrap:"anywhere"}}>{dotInstallRequest}</code><CopyButton compact caption="Copy install request" value={dotInstallRequest}/></div>
+    <p className="setup-help">See the <a href="https://github.com/EUTONOS/RECURSE/blob/main/docs/SETUP.md" target="_blank" rel="noreferrer">GitHub setup guide</a> for installation without the Dot default.</p>
    </section>
   </div>
  </main>
