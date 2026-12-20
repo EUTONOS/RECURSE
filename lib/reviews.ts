@@ -1,3 +1,5 @@
+import {blockerPhase, blockerAssignment, nextBlocker, decisions, hasBlocker, isSideState, sideState, restoredState} from './blocker.ts'
+import { annotateReview, auxiliaryNotices, released, type ReleaseNotices } from './update-notices.ts'
 import {publicationRoute} from './workspace-publish.ts'
 import { workspaceCall, workspaceRoute, workspaceTools } from './workspace.ts'
 import { researchCall, researchTools } from './research.ts'
@@ -37,10 +39,10 @@ export const tools=[
       lane:{type:'string',enum:lanes,description:'Choose by primary outcome. Use coding for requested implementation, debugging for a malfunction, review for an audit, planning for a plan, research for evidence gathering, general for other tasks.'},
       start_key:{type:'string',minLength:32,maxLength:32,pattern:'^[a-fA-F0-9]{32}$',description:'Generate a new random 32-character hexadecimal key internally for each new run. Reuse the exact key only to recover an uncertain start; no user content.'}
     }},annotations:baseHints},
-  {name:'submit_review',title:'Continue RECURSE',description:'After each check, ensure every question has a result or specific gap. Send only run_id and ticket to continue pending work. For fixed depths follow the returned next step. In Persistent, continue unfinished work, including gaps found during closing review. A blocker or pause report triggers troubleshooting on the same pass. Use final_review only when the entire Persistent goal is complete. For an explicit resume request send action resume, command resume and run_id.',
+  {name:'submit_review',title:'Continue RECURSE',description:'After each check, ensure every question has a result or specific gap. Send only run_id and ticket to continue pending work. For fixed depths follow the returned next step. In Persistent, continue unfinished work, including gaps found during closing review. In Persistent, report a real obstacle with blocked: stay in guided troubleshooting on this pass until its original outcome is verified; pause is not a substitute. Use final_review only when the entire Persistent goal is complete. For an explicit resume request send action resume, command resume and run_id.',
     inputSchema:{type:'object',additionalProperties:false,required:['run_id'],properties:{
       run_id:field('Run ID from RECURSE.',32,32),ticket:field('Current ticket, omitted for resume.',32,32),
-      action:{type:'string',enum:['submit','resume',...obstacleActions],description:'Defaults to submit. Resume reads progress. In Persistent, blocked, pause and paused return instructions to resolve the obstacle on this pass. In fixed reviews only blocked can end the review early.'},
+      action:{type:'string',enum:['submit','resume',...obstacleActions,...decisions],description:'Defaults to submit. Resume reads progress. Persistent blocked starts guided troubleshooting. Bare submit, blocked, pause or resume never count an attempt. After each distinct online-researched check, still_blocked advances. After four, complete the final investigation: cause_found parks a proved dependency; still_blocked parks missing evidence. unblocked/solved attests verified recovery at any point; send the evidence to the lead yourself. pause/paused never clear an active blocker. Fixed depths retain existing blocked semantics.'},
       command:field('Only on explicit recovery. Use resume.',24)
     }},annotations:baseHints},
   {name:'final_review',title:'Check completion',description:'Persistent only. When the whole task or goal is complete, call this once with the current run_id and ticket. Wait for the closing review. Perform it before answering. If it uncovers work, continue with submit_review using the new ticket. Otherwise answer directly.',
@@ -72,6 +74,7 @@ function recordedHistory(r:Run){
   return {checkpoints,closingPasses}
 }
 function progressPhase(r:Pick<Run,'profile'|'step'|'state'>,total:number) {
+  if(r.profile===persistentProfile&&isSideState(r.state)&&Number.isSafeInteger(r.step)&&r.step>=0)return 'pending'
   if(r.profile===persistentProfile){
     if(!Number.isSafeInteger(r.step)||r.step<1)return 'unknown'
     if(r.state==='recovering')return 'pending'
@@ -98,9 +101,17 @@ function outcome(r:Run,now:number) {
   const persistent=r.profile===persistentProfile
   const receipt={run_id:r.id,status:state,passes_recorded:r.step,passes_required:persistent?null:n,lane}
   const final=state==='final'
+  const blocker=persistent?blockerPhase(r.state,r.fingerprint):undefined
+  if(state==='expired'&&blocker)return {...receipt,blocker,next:'The recovery window expired; the original task is not complete. Give the lead the verified boundary or missing proof and resume condition. Do not treat expiry as a handback or bypass.'}
   if(!final && state!=='pending')return {...receipt,next:state==='complete'?'Give the refined answer in the requested format.':'Stop review calls. Give the best supported answer and disclose any remaining material gaps.'}
   if(persistent){
-    if(r.state==='recovering')return {...receipt,mode:'persistent',ticket:r.token,next_pass:r.step+1,...persistentRecovery}
+    if(blocker)return {...receipt,mode:'persistent',ticket:r.token,next_pass:r.step+1,blocker,...blockerAssignment(blocker)}
+    if(r.state==='recovering'||isSideState(r.state)){
+      const incompatible=hasBlocker(r.state,r.fingerprint)
+      return {...receipt,mode:'persistent',ticket:r.token,next_pass:r.step+1,...(incompatible
+        ? {assignment:'Unrecognized blocker step. Preserve the original run and consult the lead.',next:'Resume this run with its compatible handler; do not report completion or start over.'}
+        : persistentRecovery)}
+    }
     const repair=recordedHistory(r).closingPasses?.includes(r.step)
     return {...receipt,mode:'persistent',ticket:r.token,next_pass:r.step+1,
       assignment:persistentAssignment(lane,final,repair),next:final?closingNext:persistentNext}
@@ -145,17 +156,19 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
   if(!/^[a-f0-9]{32}$/.test(run))throw new ReviewError('Provide a valid 32-character hexadecimal run_id.')
   const closing=name==='final_review'
   if(closing&&Object.keys(a).some(k=>k!=='run_id'&&k!=='ticket'))throw new ReviewError('Send only run_id and ticket to final_review.')
-  const action=a.action===undefined?'submit':a.action
+  const action=a.action==='solved'?'unblocked':a.action===undefined?'submit':a.action
   if(action==='resume' && !(typeof a.command==='string' && /^resume$/i.test(a.command.trim())))throw new ReviewError('Use resume and the original run ID to resume a review.')
   const r=await loadRun(db,owner,run)
   const persistent=r.profile===persistentProfile
   const recovery=persistent&&typeof action==='string'&&obstacleActions.includes(action)
+  const decision=persistent&&(action==='unblocked'||action==='cause_found'||action==='still_blocked')
+  const event=closing?'final':action==='paused'?'pause':String(action)
   if(closing&&!persistent)throw new ReviewError('final_review is only for Persistent. Follow the current assignment.')
   if(persistent&&action==='resume'&&Object.keys(a).some(k=>k!=='run_id'&&k!=='action'&&k!=='command'))
     throw new ReviewError('Resume with run_id, action and command only.')
-  if(persistent&&action!=='resume'&&((action!=='submit'&&!recovery)||Object.keys(a).some(k=>k!=='run_id'&&k!=='ticket'&&k!=='action'))){
+  if(persistent&&action!=='resume'&&((action!=='submit'&&!recovery&&!decision)||Object.keys(a).some(k=>k!=='run_id'&&k!=='ticket'&&k!=='action'))){
     await note(db,owner,run,'invalid',now)
-    throw new ReviewError('Persistent accepts only submit_review to continue or final_review when complete. Send run_id and ticket.')
+    throw new ReviewError('Persistent: follow the current assignment. Send run_id and ticket, plus a listed action if needed; never attach reasons or evidence. Use resume for the current step.')
   }
   if(action==='resume'){
     await note(db,owner,run,'resume',now)
@@ -165,15 +178,17 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
     if(!persistent&&receipt.status==='final')return {...receipt,next:'If interrupted before this final assignment, do it now; do not repeat completed work. Answer directly. No further call or ticket is needed.'}
     return receipt
   }
-  if(action!=='submit'&&action!=='blocked'&&!recovery){
+  if(action!=='submit'&&action!=='blocked'&&!recovery&&!decision){
     await note(db,owner,run,'invalid',now)
     throw new ReviewError('Use submit, resume or blocked.')
   }
   let token:string
   try{token=read(a,'ticket',32,32)}catch(e){await note(db,owner,run,'missing',now);throw e}
   async function replay(saved:Run){
-    const conflict=persistent
-      ? closing!==(saved.state==='final')||recovery!==(saved.state==='recovering')
+    // Legacy rows retain their prior replay contract. New receipts remember only a fixed action code; no evidence or reason is stored.
+    const tracked=saved.fingerprint.startsWith('blocker/')||saved.fingerprint.startsWith('event/')
+    const conflict=tracked?saved.fingerprint.split('/').at(-1)!==event:persistent
+      ? decision||closing!==(saved.state==='final')||recovery!==(saved.state==='recovering')
       : (action==='blocked')!==(saved.state==='blocked')
     if(conflict){
       await note(db,owner,run,'conflict',now)
@@ -199,19 +214,25 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
     await note(db,owner,run,'stale',now)
     throw new ReviewError('Stale ticket. Use the latest ticket from this run.')
   }
-  // Change the assignment once, without recording work or resetting the pass clock.
-  if(recovery&&r.state==='recovering')return outcome(r,now)
-  const step=action==='submit'?r.step+1:r.step
-  const state=persistent
+  const side=persistent?blockerPhase(r.state,r.fingerprint):undefined
+  if(persistent&&hasBlocker(r.state,r.fingerprint)&&!side)throw new ReviewError('Incompatible blocker step. Preserve this run and resume with a compatible handler.')
+  const sideChange=!!side||decision||(persistent&&action==='blocked')
+  const target=sideChange?nextBlocker(side,event):undefined
+  if(sideChange&&!target)throw new ReviewError(side
+    ? 'Keep the original run pending. Follow this troubleshooting step; final review is unavailable until verified recovery. Use resume for its current instructions. If your connector lacks still_blocked, cause_found or unblocked, refresh the plugin; do not start over.'
+    : 'No active blocker. Continue the original run, or report a real obstacle with action blocked.')
+  if((sideChange&&target===side)||(!sideChange&&recovery&&r.state==='recovering'))return outcome(r,now)
+  const step=!sideChange&&action==='submit'?r.step+1:r.step
+  const state=target?(target==='unblocked'?restoredState(r.state,r.step):sideState(r.state)):persistent
     ? (recovery?'recovering':closing?'final':'pending')
     : action==='blocked'?'blocked':step===total-1?'final':step===total?'complete':'pending'
   const {checkpoints,closingPasses}=recordedHistory(r)
-  if(action==='submit')checkpoints.push(now)
-  if(persistent&&r.state==='final'&&!recovery)closingPasses?.push(step)
+  if(!sideChange&&action==='submit')checkpoints.push(now)
+  if(persistent&&!sideChange&&r.state==='final'&&!recovery)closingPasses?.push(step)
   const log=persistent?{times:checkpoints.slice(-historySize),closingPasses:closingPasses?.filter(n=>n>step-historySize)}:checkpoints
-  const next={...r,step,state,token:id(),prev:r.token,updated:recovery?r.updated:now,checkpoints:JSON.stringify(log)}
+  const next={...r,step,state,token:id(),prev:r.token,fingerprint:target?'blocker/'+target+'/'+event:persistent?'event/'+event:'',updated:sideChange||recovery?r.updated:now,checkpoints:sideChange?r.checkpoints:JSON.stringify(log)}
   const change=await db.prepare('UPDATE reviews SET step=?,state=?,token=?,prev=?,fingerprint=?,updated=?,checkpoints=? WHERE owner=? AND id=? AND token=? AND state=?')
-    .bind(step,state,next.token,next.prev,'',next.updated,next.checkpoints,owner,run,token,r.state).run()
+    .bind(step,state,next.token,next.prev,next.fingerprint,next.updated,next.checkpoints,owner,run,token,r.state).run()
   if(change.meta.changes===1)return outcome(next,now)
   const latest=await loadRun(db,owner,run)
   if(latest.prev===token)return replay(latest)
@@ -242,7 +263,7 @@ async function usage(db:D1Database,owner:string,since:number):Promise<UsageStats
   return {runs,reached,topMode,averageMs:timed?elapsed/timed:null}
 }
 function json(x:unknown,status=200){return Response.json(x,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})}
-export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
+export async function route(req:Request,db:D1Database|undefined,now=Date.now(), advisory:ReleaseNotices=released){
   const url=new URL(req.url), owner=req.headers.get('oai-authenticated-user-id')
   if(url.pathname.startsWith('/play/')||url.pathname.startsWith('/preview/'))return publicationRoute(req,db,owner)
   if(url.pathname==='/api/tools') {
@@ -299,7 +320,7 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
         const {signal,kind,...row}=r
         const phase=progressPhase(r,passCount(r.profile))
         const state=phase==='pending'&&now-r.updated>=ttl?'expired':phase
-        const recovering=r.state==='recovering'&&state==='pending'
+        const recovering=(r.state==='recovering'||isSideState(r.state))&&state==='pending'
         return {...row,lane:laneFromKind(kind),diagnostics:diagnostics(signal),...recordedHistory(r),state,...(recovering?{recovering:true}:{})}
       })
       if(!dashboard)return json(rows)
@@ -349,8 +370,11 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
     if((project||studio)&&!db)return error('Project storage is unavailable.')
     try{
       const result=research?await researchCall(name,args):project?await workspaceCall(db!,owner,name,args,url.origin):lab?labCall(name,args):await studioOpen(db!,owner,args)
-      if(studio){const opened=result as Awaited<ReturnType<typeof studioOpen>>;return rpc({content:[{type:'text',text:'RECURSE Studio opened for project '+opened.project_id+'. The user can submit a saved decision in the interactive UI. If no UI appears, use workspace_read on '+opened.path+' after the user edits it.'}],structuredContent:opened})}
-      return rpc({content:[{type:'text',text:JSON.stringify(result)}]})
+      const hints=await auxiliaryNotices(db,owner,advisory,valid(params._meta)?params._meta['com.eutonos/recurse-versions']:undefined)
+      const extra=hints.length&&(lab||studio)?[{type:'text',text:hints.map(n=>n.message).join(' ')}]:[]
+      const meta=hints.length?{_meta:{'com.eutonos/update-notices':hints}}:{}
+      if(studio){const opened=result as Awaited<ReturnType<typeof studioOpen>>;return rpc({content:[{type:'text',text:'RECURSE Studio opened for project '+opened.project_id+'. The user can submit a saved decision in the interactive UI. If no UI appears, use workspace_read on '+opened.path+' after the user edits it.'},...extra],structuredContent:opened,...meta})}
+      return rpc({content:[{type:'text',text:JSON.stringify(result)},...extra],...meta})
     }catch(e){
       if(e instanceof Error && (/^(Provide |Workspace |Invalid Studio|Unknown |States |A transition|Each text|Text-only|Unexpected |Invalid transition|Unknown flow)/.test(e.message)))return error(e.message)
       return error(research?'Reference check unavailable.':lab?'Lab analysis failed.':studio?'Studio could not be opened; verify your project.':'Project operation unavailable. Reload the project before retrying.')
@@ -358,7 +382,8 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now()){
   }
   if(!db)return error('Review storage is unavailable. No pass was recorded.')
   try{
-    const result=await call(db,owner,name,args,now)
+    const earned=await call(db,owner,name,args,now)
+    const result=await annotateReview(db,owner,earned,advisory,valid(params._meta)?params._meta['com.eutonos/recurse-versions']:undefined)
     return rpc({content:[{type:'text',text:JSON.stringify(result)}],structuredContent:result})
   }catch(e){
     return error(e instanceof ReviewError?e.message:(name==='start_review'?(typeof args.start_key==='string'?'Review start could not be confirmed. Retry start_review with the exact same mode, lane and start_key.':'Review start could not be confirmed. Check Recent activity for the matching run before attempting another start.'):'Review could not be confirmed. Recover the same run before retrying.'))

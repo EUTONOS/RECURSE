@@ -21,7 +21,7 @@ test('each workflow applies the requested breadth and evidence checks through th
  const scenarios={
   research:/rival/,coding:/state changes/,debugging:/reproduction/,review:/counterexample/,planning:/downstream impact/,general:/interpretation/
  }
- for(const lane of lanes)for(const [n,range] of [[2,'2–5'],[3,'2–5'],[4,'2–5'],[5,'3–10'],[7,'4–15']]){
+ for(const lane of lanes)for(const [n,range] of [[2,'2–5'],[3,'2–5'],[4,'2–5'],[5,'5–10'],[7,'6–15']]){
   for(let i=1;i<=n;i++){
    const prompt=assignmentFor(lane,n,i,n===7)
    assert.deepEqual(prompt.match(/\d+–\d+/g),[range])

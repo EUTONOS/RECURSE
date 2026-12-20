@@ -1,3 +1,7 @@
+# RECURSE 2.5.0 source preview
+
+A real Persistent blocker now preserves the interrupted pass through four distinct researched attempts and one final targeted investigation. Verified fixes return to that pass immediately; otherwise the lead gets the evidence and the run stays pending. The first successful review call carries applicable, typed compatibility notices, with a private dashboard fallback. See [release updates](RELEASE-UPDATES.md) for exactly what the GitHub check observes and what still requires a normal owner-controlled deployment. Pro/Persistent ask 5–10 base questions, Ultra 6–15. No client installation or instruction is changed by the checker.
+
 # Optional RECURSE use in Dot (2.4.7 source candidate)
 
 A connected native Dot agent can call RECURSE on a delegated task without an @ mention. Auto is the default when no depth is requested; an explicit mode in the task takes precedence. The [optional Dot instruction](SETUP.md#optional-dot-default) requests this behavior without granting access. Direct chat selection still works. A matching run verifies that one invocation, not every account or agent.

@@ -20,7 +20,7 @@ If your Dot can’t create the Site, use that second request in ChatGPT web or t
 
 **How you know it worked:** Your installer gives you your private dashboard link and a matching test run. It reports separately whether your Dot’s default was saved. See the [setup and troubleshooting guide](docs/SETUP.md).
 
-> **2.4.7 public source preview.** First-time setup on a fresh account is not yet verified. [Release checklist](docs/RELEASE-CHECKLIST.md).
+> **2.5.0 public source preview.** First-time setup on a fresh account is not yet verified. [Release checklist](docs/RELEASE-CHECKLIST.md).
 
 RECURSE asks ChatGPT to work in passes. The dashboard shows when it checks back in. Your dashboard, review history and workspaces stay in your private instance.
 
@@ -86,7 +86,7 @@ Every mode asks what could still fail after successful checks. The model is inst
 
 ## Persistent mode
 
-Ask for a RECURSE review with `per` before the task. Persistent repeats a work and verification loop, with no preset pass count. Each pending check asks the model to continue with `submit_review` if the goal is unfinished, or request `final_review` once the entire goal is complete. Every Persistent pass, including closing, investigates its 3–10 questions plus at least two follow-up questions based on findings, follows unexpected discoveries and tests predictions against evidence. The model maintains an internal coverage checklist and challenges its least-tested requirements. The closing assignment can reopen work if it uncovers a gap. A reported blocker or pause returns a troubleshooting assignment on the same pass rather than ending the run.
+Ask for a RECURSE review with `per` before the task. Persistent repeats a work and verification loop, with no preset pass count. Each pending check asks the model to continue with `submit_review` if the goal is unfinished, or request `final_review` once the entire goal is complete. Every Persistent pass, including closing, investigates its 5–10 questions plus at least two follow-up questions based on findings, follows unexpected discoveries and tests predictions against evidence. The model maintains an internal coverage checklist and challenges its least-tested requirements. The closing assignment can reopen work if it uncovers a gap. A reported blocker or pause returns a troubleshooting assignment on the same pass rather than ending the run.
 
 The model must still follow the instructions and call the tool. Host limits, interruptions and user cancellation can end the conversation. The tracker shows check-ins, not proof of actual work completion.
 
@@ -129,6 +129,10 @@ Review calls store depth, workflow, identifiers, timestamps and diagnostics. Pro
 
 ## Public preview
 
-Version **2.4.7** is a public source preview under the [MIT license](LICENSE) with upstream notices retained. Existing installations can [update their own Site](docs/SETUP.md#update-or-uninstall) without changing the database schema. Fresh-account setup across clients still needs validation. Keep the Site private and the local development server on loopback.
+Version **2.5.0** is a public source preview under the [MIT license](LICENSE) with upstream notices retained. Existing installations can [update their own Site](docs/SETUP.md#update-or-uninstall) with three additive migrations for notice delivery and release metadata; existing review tables and records are preserved. Fresh-account setup across clients still needs validation. Keep the Site private and the local development server on loopback.
 
 [Setup and troubleshooting](docs/SETUP.md) · [Development](docs/DEVELOPMENT.md) · [Release notes](docs/RELEASE-NOTES.md) · [Release checklist](docs/RELEASE-CHECKLIST.md)
+
+### When a Persistent task is blocked
+
+Report `blocked` on the original run. Research each new finding online using redacted queries and primary sources, then verify it with authorized local evidence. Keep the evidence with the worker and lead; send no case details to RECURSE. Only an explicit `still_blocked` on a fresh ticket counts a distinct attempted investigation. Four such reports trigger one final targeted investigation. If still held, hand the lead the proven cause (or the missing evidence), the smallest next action and when work can resume. The original assignment remains pending. A verified `unblocked` or `solved` returns to the interrupted pass immediately. `pause` without a real blocker keeps its previous behavior.

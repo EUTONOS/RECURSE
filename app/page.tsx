@@ -1,4 +1,7 @@
 "use client"
+import {dotDefaultInstruction} from '../lib/dot-default.ts'
+import {released} from '../lib/update-notices.ts'
+import {UpdateBanner} from '../components/update-banner.mjs'
 import {useEffect,useRef,useState,type CSSProperties} from "react"
 import References from "./references"
 import Tracker,{HistoryTimeline} from "./tracker"
@@ -41,7 +44,7 @@ function breadth(profile:string){
 }
 const autoNotes=standardNames.map((profile,i)=>breadth(profile)+' · '+depthUse[i+1])
 const dotInstallRequest="Install RECURSE for me from https://github.com/EUTONOS/RECURSE and set it as my Dot’s default."
-const dotDefaultInstruction="Use the Recurse plugin on auto for every task for you and the native dot agents. If I ask for a different mode use that mode."
+
 const stageIcons=[FileText,ScanSearch,SearchCheck,ClipboardCheck,ShieldCheck,SearchCheck,ShieldCheck]
 function art(i:number){
   const curves=[]
@@ -340,6 +343,7 @@ export default function Home(){
   </div>
  </div></header>
  <main className="wrap">
+  <UpdateBanner versions={released}/>
   {view==='reviews'&&<div className="home-view"><ActivityLog/>
    <footer><LockKeyhole/>Recent activity shows up to 10 runs from the last 30 days. The latest stays on the tracker until a new run starts. Prompt and answer text stay out of the log.</footer>
   </div>}

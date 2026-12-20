@@ -46,3 +46,18 @@ export const workspaceReleases = sqliteTable("workspace_releases", {
   publishedAt: integer("published_at"),
   content: text("content").notNull()
 }, t => [uniqueIndex("workspace_release_revision").on(t.projectId,t.path,t.sourceRevision)]);
+
+export const reviewNoticeDelivery = sqliteTable("review_notice_delivery", {
+ owner:text("owner").notNull(), run:text("run").notNull().references(()=>reviews.id,{onDelete:"cascade"}),
+ kind:text("kind").notNull(), version:integer("version").notNull(), receipt:text("receipt").notNull(),
+}, t=>[primaryKey({columns:[t.owner,t.run,t.kind,t.version]})]);
+
+export const toolNoticeDelivery = sqliteTable("tool_notice_delivery", {
+ owner:text("owner").notNull(), client:text("client").notNull(), kind:text("kind").notNull(), version:integer("version").notNull(),
+},t=>[primaryKey({columns:[t.owner,t.client,t.kind]})]);
+
+// One non-personal summary of public release numbers. Normal review execution never reads this row.
+export const releaseFeedCache = sqliteTable("release_feed_cache", {
+ slot:integer("slot").primaryKey(), attempt:integer("attempt").notNull(), lastGood:integer("last_good"),
+ head:text("head"),plugin:integer("plugin"),instructions:integer("instructions"),state:text("state").notNull(),
+});

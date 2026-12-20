@@ -84,7 +84,7 @@ Select RECURSE again and send a task such as:
 per Review the small utility, fix confirmed defects, run regression tests and report the results when complete.
 ```
 
-Persistent checks in repeatedly until the model requests a closing review. Every work and closing pass investigates 3–10 questions plus at least two follow-up questions from findings, follows unexpected discoveries and checks coverage internally. The blocker assignment also asks for follow-up investigation. No extra tool payload is required. The closing assignment may identify further work and return the run to an active state. Reporting a blocker or pause produces a troubleshooting assignment rather than a completed run. The host and model still control tool availability and execution limits.
+Persistent checks in repeatedly until the model requests a closing review. Every work and closing pass investigates 5–10 questions plus at least two follow-up questions from findings, follows unexpected discoveries and checks coverage internally. The blocker assignment also asks for follow-up investigation. No extra tool payload is required. The closing assignment may identify further work and return the run to an active state. Reporting a blocker or pause produces a troubleshooting assignment rather than a completed run. The host and model still control tool availability and execution limits.
 
 ## Troubleshooting
 
@@ -110,3 +110,9 @@ Official platform guides: [ChatGPT Sites](https://help.openai.com/en/articles/20
 ## Publish a workspace app directly from Instant
 
 After installing and connecting your own RECURSE plugin, select RECURSE in an Instant conversation and ask: **Preview and publish my saved workspace app, then give me the link.** The agent can snapshot self-contained HTML, activate the exact version, verify deployment status and return a private play URL. No additional plugin is needed. The private link requires sign-in and runs inside the RECURSE Site; external resources, persistent browser storage and server-side code are not supported.
+
+### When a Persistent task is blocked
+
+Report `blocked` on the original run. Research each new finding online using redacted queries and primary sources, then verify it with authorized local evidence. Keep the evidence with the worker and lead; send no case details to RECURSE. Only an explicit `still_blocked` on a fresh ticket counts a distinct attempted investigation. Four such reports trigger one final targeted investigation. If still held, hand the lead the proven cause (or the missing evidence), the smallest next action and when work can resume. The original assignment remains pending. A verified `unblocked` or `solved` returns to the interrupted pass immediately. `pause` without a real blocker keeps its previous behavior.
+
+[How the GitHub update checker and compatibility notices work](RELEASE-UPDATES.md).

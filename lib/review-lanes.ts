@@ -12,8 +12,8 @@ export function laneFromKind(kind:unknown):Lane {
 
 // Auto uses the chosen pass count. The range controls breadth, never depth.
 export function questionRange(total:number):string {
-  if(total===7)return '4–15'
-  if(total===5)return '3–10'
+  if(total===7)return '6–15'
+  if(total===5)return '5–10'
   if(total===2||total===3||total===4)return '2–5'
   throw new Error('Invalid pass count.')
 }

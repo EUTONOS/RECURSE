@@ -14,7 +14,7 @@ const sensitivePath=/(?:^|\/)(?:\.git|\.env[^/]*|\.dev\.vars[^/]*|\.wrangler|\.s
 const privateValue=/(?:appg(?:prj|ver)_[a-z0-9]{24,}|plugin_asdk_app_sites_[a-z0-9]{24,}|https?:\/\/[a-z0-9.-]+\.chatgpt\.site(?:[\/:?#\s]|$)|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{35,}|sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{30,}|(?:_authToken|api[_-]?key|client[_-]?secret)\s*[=:]\s*["']?[A-Za-z0-9_-]{24,})/i
 export function publicPath(path){
  if(typeof path!=='string'||isAbsolute(path)||path.includes('\\')||path.split('/').some(part=>!part||part==='.'||part==='..')||sensitivePath.test(path))throw new Error('Unexpected or sensitive tracked path: '+path)
- if(path==='.openai/hosting.json'||rootFiles.has(path)||folders.has(path.split('/')[0])&&path.includes('/'))return path
+ if(path==='.github/workflows/release-candidate.yml'||path==='.openai/hosting.json'||rootFiles.has(path)||folders.has(path.split('/')[0])&&path.includes('/'))return path
  throw new Error('Track or review this path explicitly before export: '+path)
 }
 export function publicManifest(input){

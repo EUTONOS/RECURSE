@@ -1,12 +1,14 @@
 import {test} from "node:test"
 import assert from "node:assert/strict"
 import {DatabaseSync} from "node:sqlite"
-import {readFileSync} from "node:fs"
+import {tmpdir} from "node:os"
+import {join} from "node:path"
+import {readFileSync,mkdtempSync,rmSync} from "node:fs"
 import {route} from "../lib/reviews.ts"
 import {levels,afterSelection} from "../lib/review-profiles.ts"
-function storage(workspace=false){
- const sql=new DatabaseSync(':memory:')
- sql.exec(readFileSync(new URL('../drizzle/0000_aberrant_gunslinger.sql',import.meta.url),'utf8'))
+function storage(workspace=false,path=':memory:',initialize=true){
+ const sql=new DatabaseSync(path)
+ if(initialize)sql.exec(readFileSync(new URL('../drizzle/0000_aberrant_gunslinger.sql',import.meta.url),'utf8'))
  if(workspace)for(const file of ['0001_workspace.sql','0002_clammy_bastion.sql','0003_fair_jackpot.sql'])sql.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'))
  const wrap=(q,a=[])=>({bind:(...b)=>wrap(q,b),run:async()=>({meta:q.run(...a)}),first:async()=>q.get(...a),all:async()=>({results:q.all(...a)})})
  return {prepare:s=>wrap(sql.prepare(s)),batch:async qs=>Promise.all(qs.map(q=>q.run())),sql}
@@ -233,7 +235,7 @@ test('dashboard-only diagnostics count retries, bad tickets, conflicting actions
  const late=connect(db,'person1',70000000)
  assert.deepEqual(await late.submit({action:'resume',command:'resume',run_id:start.run_id}),step)
  const [row]=await (await late.log()).json()
- assert.equal(row.diagnostics.version,'2.4.7')
+ assert.equal(row.diagnostics.version,'2.5.0')
  assert.equal(row.diagnostics.automatic,false)
  for(const key of ['retry','missing','conflict','stale','resume'])assert.equal(row.diagnostics[key],1)
  assert.equal(row.diagnostics.last,'resume')
@@ -484,8 +486,8 @@ test('Ultra explicitly schedules seven stages and preserves every check-in for a
   const pro=await u.invoke('start_review',{mode:'pro',lane})
   assert.equal(r.passes_required,7)
   assert.notEqual(r.assignment,pro.assignment)
-  assert.match(r.assignment,/4–15/)
-  assert.match(pro.assignment,/3–10/)
+  assert.match(r.assignment,/6–15/)
+  assert.match(pro.assignment,/5–10/)
   await other.error('submit_review',pass(r))
   const run_id=r.run_id
   for(let n=2;n<=6;n++){
@@ -537,7 +539,7 @@ test('the discovery and first-call instructions run before registration',async()
  const info=await u.rpc('server/discover')
  const [start,submit]=(await u.rpc('tools/list')).tools
  for(const text of [info.instructions,start.description]){
-  assert.match(text,/med\/high\/xhigh 2–5, pro 3–10, ultra 4–15/)
+  assert.match(text,/med\/high\/xhigh 2–5, pro 5–10, ultra 6–15/)
   assert.match(text,/pass 1/i)
   assert.match(text,/Investigate (every question|all)/)
  }
@@ -554,7 +556,7 @@ test('all 54 explicit and Auto combinations send the correct question ranges ove
  let cases=0,delivered=0
  for(const lane of schema.lane.enum)for(const mode of schema.mode.enum.slice(0,9)){
   const u=connect(storage())
-  const expected=mode==='ultra'?'4–15':mode.endsWith('pro')?'3–10':'2–5'
+  const expected=mode==='ultra'?'6–15':mode.endsWith('pro')?'5–10':'2–5'
   let r=await u.invoke('start_review',{mode,lane})
   for(let i=2;i<=r.passes_required;i++){
    assert.equal(r.next_pass,i)
@@ -641,7 +643,7 @@ test('Persistent activation is explicit and uses two minimal calls across all fo
    assert.equal(r.next_pass,2)
    assert.equal(r.passes_required,null)
    assert.equal(r.status,'pending')
-   assert.match(r.assignment,/3–10/)
+   assert.match(r.assignment,/5–10/)
    assert.match(r.assignment,/original goal/)
    assert.equal(r.next,continuing+' '+closing)
    const advanced=await u.submit(pass(r))
@@ -671,7 +673,7 @@ test('Persistent carries follow-up investigation, evidence coverage and skeptica
   assert.match(text,/unexpected discoveries/)
  }
  const inquiry=assignment=>{
-  assert.match(assignment,/Generate 3–10 distinct questions internally/)
+  assert.match(assignment,/Generate 5–10 distinct questions internally/)
   assert.match(assignment,/Investigate every question/)
   assert.match(assignment,/at least 2 follow-up questions from findings/)
   assert.match(assignment,/research and investigate them/)
@@ -695,7 +697,7 @@ test('Persistent carries follow-up investigation, evidence coverage and skeptica
   assert.match(final.assignment,/try to disprove the most consequential/)
   const reopened=await u.submit(pass(final))
   inquiry(reopened.assignment)
-  const recovery=await u.submit({...pass(reopened),action:'blocked'})
+  const recovery=await u.submit({...pass(reopened),action:'pause'})
   assert.match(recovery.assignment,/at least 2 follow-up questions/)
   assert.match(recovery.assignment,/alternative recovery paths/)
   assert.match(recovery.assignment,/Design and run a new check/)
@@ -786,8 +788,8 @@ test('Persistent serializes simultaneous continue and completion decisions witho
  }
 })
 
-test('Persistent blocker and pause reports return a recoverable assignment on the current pass',async()=>{
- for(const action of ['blocked','pause','paused']){
+test('Explicit pauses preserve the original recoverable assignment on the current pass',async()=>{
+ for(const action of ['pause','paused']){
   const db=storage(),at=ms=>connect(db,'person1',10000+ms)
   const spec=(await at(0).rpc('tools/list')).tools.find(t=>t.name==='submit_review')
   assert.ok(spec.inputSchema.properties.action.enum.includes(action))
@@ -806,7 +808,7 @@ test('Persistent blocker and pause reports return a recoverable assignment on th
   assert.match(fix.next,/only after you have verified the fix.*Omit the action field/)
   assert.ok(fix.next.endsWith(continuing+' '+closing))
   assert.deepEqual(await at(2000).submit(report),fix)
-  assert.deepEqual(await at(3000).submit({...pass(fix),action:'blocked'}),fix)
+  assert.deepEqual(await at(3000).submit({...pass(fix),action}),fix)
   assert.deepEqual(await at(4000).submit(recover(r)),fix)
   const row=(await (await at(5000).log('dashboard')).json()).runs[0]
   assert.equal(row.state,'pending')
@@ -986,4 +988,152 @@ test('Lab route requires owner, origin and bounded inputs',async()=>{
  const good=await send({'oai-authenticated-user-id':'person1',origin:'https://example.invalid'},args)
  assert.equal(good.status,200)
  assert.equal((await good.json()).added,1)
+})
+
+const withAction=(r,action)=>({...pass(r),action})
+const angles=['diagnose','compare','verify','alternative']
+const sideStates=[...angles,'evidence']
+const rowCore=(db,id)=>db.sql.prepare('SELECT step,state,token,prev,fingerprint,started,updated,checkpoints FROM reviews WHERE id=?').get(id)
+const attempt=(u,r)=>u.submit(withAction(r,'still_blocked'))
+test('Four explicit different investigations, then one final check: known and missing evidence both park; original pass stays put',async()=>{
+ for(const proved of [false,true]){
+ const db=storage(),u=connect(db),r=await u.invoke('start_review',persistentStart)
+ const original=rowCore(db,r.run_id);let q=await u.submit(withAction(r,'blocked'))
+ for(const [i,stage] of sideStates.entries()){
+   assert.equal(q.blocker,stage);assert.equal(q.blocker_attempts,i)
+   assert.equal(q.status,'pending');assert.equal(q.passes_recorded,r.passes_recorded);assert.equal(q.next_pass,r.next_pass)
+   assert.equal(q.mode,r.mode);assert.equal(q.lane,r.lane);assert.equal(q.run_id,r.run_id)
+   const before=rowCore(db,r.run_id)
+   assert.equal(before.checkpoints,original.checkpoints);assert.equal(before.updated,original.updated)
+   // Every reply gives concrete privacy, evidence and boundary guidance, not a one-time banner.
+   for(const word of [/Online research is mandatory/,/public primary source/,/redacted/,/authorized local source/,/never contact outsiders/,/never.*host paths/,/Respect refusals/,/missing internet/,/Never invent or count unavailable checks/])assert.match(q.assignment,word)
+   assert.match(q.next,/successful retry of the original authorized operation/);assert.match(q.next,/refresh the plugin/)
+   assert.match(await u.error('final_review',pass(q)),/pending/)
+   if(i<4){
+     assert.match(q.assignment,new RegExp((i+1)+'/4:'))
+     assert.match(await u.error('submit_review',withAction(q,'cause_found')),/pending/)
+   }else{
+     assert.match(q.assignment,/Final investigation.*four attempts/i);assert.match(q.assignment,/strongest remaining alternative/);assert.match(q.next,/still unproved/)
+   }
+   for(const action of ['submit','blocked','pause','paused'])assert.deepEqual(await u.submit(withAction(q,action)),q)
+   assert.deepEqual(await u.submit(pass(q)),q);assert.deepEqual(await u.submit(recover(q)),q)
+   assert.deepEqual(rowCore(db,r.run_id),before)
+   const request=withAction(q,stage==='evidence'&&proved?'cause_found':'still_blocked')
+   const next=await u.submit(request);assert.deepEqual(await u.submit(request),next)
+   assert.match(await u.error('submit_review',withAction(q,'unblocked')),/different action/)
+   q=next
+ }
+ assert.equal(q.blocker,proved?'waiting':'waiting_evidence');assert.equal(q.blocker_attempts,4)
+ assert.equal(q.status,'pending');assert.match(q.assignment,/Do not poll/);assert.match(q.assignment,/Online research is mandatory/);assert.match(q.next,/never in the RECURSE payload/)
+ if(!proved){assert.match(q.assignment,/did not prove/);assert.match(q.next,/new evidence/)}
+ assert.deepEqual(await u.submit(pass(q)),q);assert.deepEqual(await attempt(u,q),q)
+ assert.match(await u.error('final_review',pass(q)),/pending/)
+ assert.equal((await (await u.log('usage')).json()).reached,0)
+ const dashboard=(await (await u.log('dashboard')).json()).runs.find(x=>x.id===r.run_id)
+ assert.equal(dashboard.state,'pending');assert.equal(dashboard.recovering,true);assert.doesNotMatch(JSON.stringify(dashboard),/fingerprint|waiting_evidence|cause_found/)
+ if(!proved){q=await u.submit(withAction(q,'cause_found'));assert.equal(q.blocker,'waiting')}
+ const after=await u.submit(withAction(q,'unblocked'))
+ assert.deepEqual({...after,ticket:r.ticket},r);assert.equal((await u.submit(pass(after))).passes_recorded,r.passes_recorded+1)
+ }
+})
+test('All six lanes, early pass zero and cached pass one: verified early recovery restores the exact interrupted assignment at every point',async()=>{
+ let serial=0;const db=storage(),u=connect(db)
+ for(const lane of lanes)for(const early of [false])for(let rung=0;rung<5;rung++){
+   const args={mode:'pers',lane,start_key:(++serial).toString(16).padStart(32,'0'),...(early?{phase:'begin'}:{})}
+   const r=await u.invoke('start_review',args);const orig=rowCore(db,r.run_id)
+   let q=await u.submit(withAction(r,'blocked'))
+   for(let i=0;i<rung;i++)q=await attempt(u,q)
+   assert.equal(q.blocker,sideStates[rung]);assert.equal(q.passes_recorded,early?0:1)
+   assert.deepEqual(await u.invoke('start_review',args),q)
+   const restored=await u.submit(withAction(q,'solved'))
+   assert.deepEqual(await u.submit(withAction(q,'unblocked')),restored)
+   assert.deepEqual({...restored,ticket:r.ticket},r)
+   assert.equal(rowCore(db,r.run_id).updated,orig.updated);assert.equal(rowCore(db,r.run_id).checkpoints,orig.checkpoints)
+   assert.match(await u.error('submit_review',withAction(restored,'still_blocked')),/No active blocker/)
+   assert.match(await u.error('submit_review',withAction(restored,'cause_found')),/No active blocker/)
+   const first=await u.submit(pass(restored));assert.equal(first.passes_recorded,(early?0:1)+1);assert.match(first.assignment,/5–10/)
+ }
+})
+test('Concurrent duplicate reports and competing decisions cannot spend two troubleshooting attempts with one ticket',async()=>{
+ for(const order of [['still_blocked','still_blocked'],['still_blocked','unblocked'],['unblocked','still_blocked']]){
+   const u=connect(storage()),r=await u.invoke('start_review',persistentStart),q=await u.submit(withAction(r,'blocked'))
+   const result=await Promise.all(order.map(action=>u.rpc('tools/call',{name:'submit_review',arguments:withAction(q,action)})))
+   if(order[0]===order[1]){
+     assert.deepEqual(result[0].structuredContent,result[1].structuredContent);assert.equal(result[0].structuredContent.blocker_attempts,1)
+   }else assert.equal(result.filter(x=>x.isError).length,1)
+   const winner=result.find(x=>!x.isError).structuredContent;assert.equal(winner.passes_recorded,r.passes_recorded)
+   assert.deepEqual(await u.submit(recover(r)),winner)
+ }
+})
+test('Closing gaps, stale tickets, typed schema, ownership, private proof and SQLite close/reopen', async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'recurse-blocker-resume-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ let db=storage(false,join(dir,'workflow.db')),u=connect(db)
+ const key={...persistentStart,start_key:'3'.repeat(32)},r=await u.invoke('start_review',key)
+ const c=await u.invoke('final_review',pass(r)),q=await u.submit(withAction(c,'blocked'))
+ const next=await attempt(u,q);db.sql.close();db=storage(false,join(dir,'workflow.db'),false);t.after(()=>db.sql.close());u=connect(db)
+ assert.deepEqual(await u.submit(recover(next)),next);assert.deepEqual(await u.invoke('start_review',key),next)
+ assert.match(await connect(db,'other').error('submit_review',withAction(next,'solved')),/not found/)
+ assert.match(await u.error('submit_review',{...withAction(next,'still_blocked'),reason:'sample-private-proof'}),/Send run_id and ticket/)
+ assert.ok(!JSON.stringify(db.sql.prepare('SELECT * FROM reviews').all()).includes('sample-private-proof'))
+ const spec=(await u.rpc('tools/list')).tools[1].inputSchema
+ for(const a of ['still_blocked','unblocked','solved','cause_found'])assert.ok(spec.properties.action.enum.includes(a))
+ assert.deepEqual(Object.keys(spec.properties).sort(),['action','command','run_id','ticket'])
+ assert.match(await u.error('submit_review',pass(c)),/Stale ticket/)
+ assert.match(await u.error('final_review',pass(next)),/pending/)
+ const op=await u.submit(withAction(next,'unblocked'));assert.deepEqual({...op,ticket:c.ticket},c)
+ assert.match(await u.error('final_review',pass(op)),/closed/)
+ const repairs=await u.submit(pass(op));assert.match(repairs.assignment,/gap found in the closing review/)
+ assert.match((await u.invoke('final_review',pass(repairs))).assignment,/closing/i)
+})
+test('Legacy paused runs stay pauses; historical blind submits get no credit; unrecognised side metadata fails closed', async()=>{
+ const db=storage(),u=connect(db),r=await u.invoke('start_review',persistentStart)
+ let q=await u.submit(withAction(r,'pause'));db.sql.prepare("UPDATE reviews SET fingerprint='' WHERE id=?").run(r.run_id)
+ q=await u.submit(recover(r));assert.equal(q.blocker,undefined);assert.match(q.assignment,/Research and understand/)
+ const legacy=await u.submit(pass(q));assert.equal(legacy.passes_recorded,r.passes_recorded+1)
+ q=await u.submit(withAction(legacy,'pause'));db.sql.prepare("UPDATE reviews SET fingerprint='blocker/evidence/submit' WHERE id=?").run(r.run_id)
+ q=await u.submit(recover(q));assert.equal(q.blocker,'diagnose');assert.equal(q.blocker_attempts,0)
+ assert.match(await u.error('submit_review',withAction(q,'cause_found')),/pending/)
+ q=await attempt(u,q);assert.equal(q.blocker_attempts,1)
+ db.sql.prepare("UPDATE reviews SET fingerprint='blocker/unknown/submit' WHERE id=?").run(r.run_id)
+ const unknown=await u.submit(recover(q));assert.equal(unknown.status,'pending');assert.match(unknown.next,/compatible handler/)
+ for(const action of [undefined,'blocked','pause','unblocked','still_blocked','cause_found'])assert.match(await u.error('submit_review',{...pass(unknown),...(action?{action}:{})}),/Incompatible/)
+ assert.match(await u.error('final_review',pass(unknown)),/Incompatible/)
+})
+test('Investigating and held tasks cannot renew finite expiry or storage retention',async()=>{
+ for(const end of ['evidence','waiting','waiting_evidence']){
+ const db=storage(),u=connect(db),r=await u.invoke('start_review',persistentStart),day=86400000
+ let q=await u.submit(withAction(r,'blocked'));for(let i=0;i<4;i++)q=await attempt(u,q)
+ if(end!=='evidence')q=await u.submit(withAction(q,end==='waiting'?'cause_found':'still_blocked'))
+ assert.deepEqual(await connect(db,'person1',10000+day-1).submit(recover(r)),q)
+ const late=connect(db,'person1',10000+day),expired=await late.submit(recover(r))
+ assert.equal(expired.status,'expired');assert.equal(expired.blocker,end);assert.match(expired.next,/original task is not complete/);assert.equal(expired.ticket,undefined)
+ assert.match(await late.error('submit_review',withAction(q,'unblocked')),/expired/)
+ const prune=connect(db,'person1',10000+31*day);await prune.invoke('start_review',persistentStart);assert.match(await prune.error('submit_review',recover(r)),/not found/)
+ }
+})
+test('Passives never accrue attempts even when repeated, and progress requires a current ticket; expired is never final',async()=>{
+ const db=storage(),u=connect(db),r=await u.invoke('start_review',{...persistentStart,start_key:'e'.repeat(32)})
+ let q=await u.submit(withAction(r,'blocked'))
+ const snap=rowCore(db,r.run_id)
+ for(let i=0;i<6;i++){
+    for(const action of ['submit','blocked','paused','pause'])assert.deepEqual(await u.submit(withAction(q,action)),q)
+    assert.deepEqual(await u.submit(pass(q)),q)
+    assert.deepEqual(await u.submit(recover(q)),q)
+ }
+ assert.deepEqual(rowCore(db,r.run_id),snap)
+ for(const payload of [{action:'still_blocked',run_id:r.run_id},{...pass(q),action:'still_blocked',source:'private'},{...pass(q),action:'blocked_again'}]){
+    await u.error('submit_review',payload);assert.deepEqual(rowCore(db,r.run_id),snap)
+ }
+ assert.equal((await attempt(u,q)).blocker_attempts,1)
+ const late=connect(db,'person1',10000+24*3600*1000);assert.equal((await late.submit(recover(q))).status,'expired')
+})
+test('New action codes do not change any fixed-depth run; blocked still uses its existing terminal receipt',async()=>{
+ for(const mode of ['med','high','pro','auto_pro','ultra']){
+  const db=storage(),u=connect(db),r=await u.invoke('start_review',{mode,lane:'debugging',start_key:'0'.repeat(32)})
+  const snap=rowCore(db,r.run_id)
+  for(const a of ['still_blocked','cause_found','unblocked','solved','paused'])await u.error('submit_review',withAction(r,a))
+  assert.deepEqual(rowCore(db,r.run_id),snap)
+  if(r.status==='final'){assert.equal(mode,'med');assert.equal(r.ticket,undefined);continue}
+  const q=await u.submit(withAction(r,'blocked'));assert.equal(q.status,'blocked');assert.equal(q.blocker,undefined)
+ }
 })

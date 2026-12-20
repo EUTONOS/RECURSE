@@ -11,8 +11,8 @@ test('Ultra adds breadth and verification without a premature final answer',()=>
   else assert.deepEqual(ultra.slice(1,5),pro.slice(1))
   assert.equal(ultra.length,7)
   for(let i=1;i<=5;i++){
-   assert.match(assignmentFor(lane,7,i,true),/4–15/)
-   assert.match(assignmentFor(lane,5,i),/3–10/)
+   assert.match(assignmentFor(lane,7,i,true),/6–15/)
+   assert.match(assignmentFor(lane,5,i),/5–10/)
   }
   assert.match(assignmentFor(lane,7,5,true),/Do not give the final answer yet/)
   assert.match(assignmentFor(lane,7,6,true),/never invent claims/)

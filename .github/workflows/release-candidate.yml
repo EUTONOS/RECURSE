@@ -1,0 +1,56 @@
+name: Stage RECURSE release candidate
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: recurse-main-candidate
+  cancel-in-progress: true
+jobs:
+  candidate:
+    if: github.repository == 'EUTONOS/RECURSE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm run install:ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Check compatible version bumps against exact prior main
+        env:
+          PRIOR: ${{ github.event.before }}
+        run: |
+          set -eu
+          if git cat-file -e "$PRIOR:docs/release-contract-baseline.json"; then
+            git show "$PRIOR:docs/release-contract-baseline.json" > "$RUNNER_TEMP/recurse-baseline.json"
+          elif [ "$PRIOR" = "2fac27e4045c6e2b86b2a8dc2f02835b49bfe245" ]; then
+            # One immutable bootstrap, captured from that specific public baseline.
+            echo "724ecb5fccaad450284a08226ead7c9ace3c4ae30c60a32cd8abc7965e351cd9  docs/release-contract-v0.json" | sha256sum -c -
+            cp docs/release-contract-v0.json "$RUNNER_TEMP/recurse-baseline.json"
+          else
+            echo "No trusted baseline for this predecessor." >&2; exit 1
+          fi
+          node scripts/release-contracts.mjs "$RUNNER_TEMP/recurse-baseline.json" > "$RUNNER_TEMP/current.json"
+          cmp "$RUNNER_TEMP/current.json" docs/release-contract-baseline.json
+      - name: Unprotected main is verification only, never a deployment candidate
+        if: ${{ !github.ref_protected }}
+        run: echo 'Checks ran, release-candidate staging skipped because main is not protected.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Stage exact protected main revision
+        if: github.ref_protected
+        run: node scripts/release-candidate.mjs
+      - if: github.ref_protected
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: recurse-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: recurse-candidate.json
+          if-no-files-found: error
+          retention-days: 14
