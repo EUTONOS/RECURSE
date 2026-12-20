@@ -6,6 +6,11 @@ export function sideState(state:string){return state==='final'||state===SIDE_CLO
 export function restoredState(state:string,step:number){return state===SIDE_CLOSING?'final':step===0?'starting':'pending'}
 const attempts=['diagnose','compare','verify','alternative'] as const
 const phases=[...attempts,'evidence','waiting','waiting_evidence'] as const
+const count=(phase:Phase)=>{const n=attempts.findIndex(p=>p===phase);return n<0?attempts.length:n}
+const dashboardPhase={diagnose:'diagnose',compare:'compare',verify:'verify',alternative:'alternative',
+  evidence:'final_check',waiting:'lead_hold',waiting_evidence:'evidence_hold'} as const
+export type DashboardBlocker={phase:typeof dashboardPhase[Phase];reported:number;limit:number;closing:boolean}
+  | {phase:'cleared';closing:boolean}
 type Phase=typeof phases[number]
 export const decisions=['unblocked','solved','cause_found','still_blocked'] as const
 export function blockerPhase(state:string,fingerprint:string):Phase|undefined{
@@ -19,6 +24,15 @@ export function blockerPhase(state:string,fingerprint:string):Phase|undefined{
 export function hasBlocker(state:string,fingerprint:string){
   return isSideState(state)||(state==='recovering'&&fingerprint.startsWith('blocker/'))
 }
+// Dashboard-only projection. Never expose fingerprints, tickets, research or event payloads.
+export function dashboardBlocker(state:string,fingerprint:string):DashboardBlocker|undefined{
+  if(fingerprint==='blocker/unblocked/unblocked'&&['starting','pending','final'].includes(state))
+    return {phase:'cleared',closing:state==='final'}
+  if(!isSideState(state))return
+  const phase=blockerPhase(state,fingerprint)
+  if(phase)return {phase:dashboardPhase[phase],reported:count(phase),limit:attempts.length,closing:state===SIDE_CLOSING}
+}
+
 const tasks:Record<Phase,string>={
   diagnose:'1/4: Identify the exact operation, target and failing layer. An error code alone is a symptom. Check the expected behavior against what actually happened before choosing a fix.',
   compare:'2/4: Test a genuinely different explanation. Compare a known-good control, configuration or independent record. Which observation distinguishes the two causes?',
@@ -40,7 +54,7 @@ export function blockerAssignment(phase:Phase){
     phase==='evidence'?reportKnown+' If still unproved after that final investigation, tell the lead what is known, the specific missing evidence and smallest authorized next step, then send still_blocked. Neither result completes the original task.':
     phase==='waiting_evidence'?'If new evidence proves the exact cause, give the lead the minimal proof and unblock action, then send cause_found. Otherwise wait without repeated check-ins.':
     'Wait without repeated check-ins; do not request final_review.'
-  return {blocker_attempts:n<0?4:n,assignment:tasks[phase]+' '+(waiting?'When new evidence arrives: ':'')+research+' '+boundary,next:recovered+' '+next+' '+privateCase}
+  return {blocker_attempts:count(phase),assignment:tasks[phase]+' '+(waiting?'When new evidence arrives: ':'')+research+' '+boundary,next:recovered+' '+next+' '+privateCase}
 }
 // No default submit counts an attempt. Only ticketed attestations may advance.
 export function nextBlocker(phase:Phase|undefined,event:string):Phase|'unblocked'|undefined{

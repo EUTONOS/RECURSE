@@ -1,5 +1,7 @@
+import appPackage from '../package.json' with {type:'json'}
+
 // The server owns these counters. No user text, tickets, prompts or HTTP headers.
-export const release='2.5.1'
+export const release=appPackage.version
 const counters=['retry','stale','missing','conflict','resume','invalid','closed'] as const
 export type Counter=typeof counters[number]
 export type Diagnostics={version:string;automatic?:boolean;unified?:boolean;last?:Counter;at?:number}&Partial<Record<Counter,number>>

@@ -7,14 +7,13 @@ import References from "./references"
 import Tracker,{HistoryTimeline} from "./tracker"
 import Workspace from "./workspace"
 import { FolderOpen, BookOpenCheck, Activity, BookOpen, Check, ChevronDown, ChevronRight, Clipboard, ClipboardCheck, Copy, ExternalLink, FileText, History, Home as HomeIcon, LockKeyhole, Menu, RefreshCw, ScanSearch, SearchCheck, ShieldCheck, Sparkles, X } from "lucide-react"
-import {activityProgress,describeHandoff,diagnosticsCounts,finished,formatActivityTime,recoveryAvailable,type UsageStats,type ActivityRun as Run} from "../lib/activity"
+import {activityProgress,blockerDisplay,blockerPausedPass,describeHandoff,diagnosticsCounts,finished,formatActivityTime,recoveryAvailable,type UsageStats,type ActivityRun as Run} from "../lib/activity"
 import {afterSelection,names,standardNames,passCount,previewLane,persistentProfile} from "../lib/review-profiles"
-import {isLane,lanes,questionRange,reviewStages,persistentStages} from "../lib/review-lanes"
+import {isLane,lanes,modeQuestions,reviewStages,persistentStages} from "../lib/review-lanes"
 
 const profiles=["Auto",...names,persistentProfile]
 const hues=["#5a4bdf","#068b89","#2171d0","#994ac7","#db6224","#35445e","#14735d"]
 const pale=["#f0eeff","#e9f9f5","#edf5ff","#f8edff","#fff1e8","#e9edf4","#e1f7ed"]
-const labels=["2–5 passes","2 passes","3 passes","4 passes","5 passes","7 passes","Open-ended"]
 const depthUse=["Not sure? Let the agent choose.","Quick checks, small edits and simple questions.","Multi-step questions, plans and follow-up checks.","Difficult investigations or complex coding work.","Thorough review of complex, consequential work.","Explore the widest range, then test two key claims and revisit the result.","Keep working until the goal is met, then request a closing review."]
 const navigation=[
  {page:"reviews",label:"Home",Icon:HomeIcon},
@@ -39,8 +38,14 @@ const examples=[
   ["Quick check",firstTest],
   ["Writing","Rewrite this for a customer in under 35 words, retaining the deadline and the reason. “We urgently need to ask that you send the signed checklist by Friday so we can activate your account.”"]
 ]
+function passesLabel(profile:string){
+ if(profile===persistentProfile)return 'No fixed pass count'
+ if(profile==='Auto')return passCount(standardNames[0])+'–'+passCount(standardNames.at(-1))+' passes'
+ return passCount(profile)+' passes'
+}
 function breadth(profile:string){
- return questionRange(profile===persistentProfile?5:passCount(profile))+' questions per pass'
+ const {base,followups}=modeQuestions(profile)
+ return base+(followups?' base':'')+' questions per pass'+(followups?', plus at least '+followups+' researched follow-ups':'')
 }
 const autoNotes=standardNames.map((profile,i)=>breadth(profile)+' · '+depthUse[i+1])
 const dotInstallRequest="Install RECURSE for me from https://github.com/EUTONOS/RECURSE and set it as my Dot’s default."
@@ -137,7 +142,7 @@ function RunDiagnostics({run:r,now}:{run:Run;now:number}){
    <strong>{j===0?'': '+'+duration(stamp-r.checkpoints[j-1])}</strong>
   </li>)}</ol>
   <div className="diag-stats">
-   <span>{waiting?'Waiting':'Start to last step'} <b>{duration(elapsed)}</b></span>
+   <span>{blockerPausedPass(r)?'Since last pass check-in':waiting?'Waiting':'Start to last step'} <b>{duration(elapsed)}</b></span>
    {counts&&<><span>Retries <b>{counts.retries}</b></span><span>Resumes <b>{counts.resumes}</b></span><span>Rejected <b>{counts.rejected}</b></span></>}
   </div>
   {d?.last&&d.at!==undefined&&<p>Latest event · {eventNames[d.last]} · {time(d.at)}</p>}
@@ -147,13 +152,14 @@ function RunDiagnostics({run:r,now}:{run:Run;now:number}){
 function LogRow({row:r,now,offset,pausedAt,latest}:{row:Run;now:number;offset:number;pausedAt:number|null;latest:boolean}){
  const i=Math.max(0,profiles.indexOf(r.profile)),[open,toggle]=useState(false)
  const {total,instructed,status}=activityProgress(r)
- const activityLabel=r.state==='pending'?'Pass '+(instructed+1)+' · '+status:status
+ const activityLabel=blockerPausedPass(r)??(r.state==='pending'?'Pass '+(instructed+1)+' · '+status:status)
+ const blocker=blockerDisplay(r)
  const date=formatActivityTime(r.started)
  const canResume=recoveryAvailable(r,now)
  return <div className="record" style={styleOf(i)}>
    <button className="row" onClick={()=>toggle(!open)} aria-expanded={open}>
     <span className="activity-glyph"><Glyph i={i}/></span>
-    <span className="activity-info"><strong>{r.diagnostics?.automatic?'Auto · ':''}{r.profile}</strong><span className={'activity-status '+(finished(r)?'reached':r.state)}>{activityLabel}</span><span className="activity-meta">{date}{isLane(r.lane)?' · '+r.lane:''}</span></span>
+    <span className="activity-info"><strong>{r.diagnostics?.automatic?'Auto · ':''}{r.profile}</strong><span className={'activity-status '+(finished(r)?'reached':r.state)}>{activityLabel}</span>{blocker&&<span className="activity-blocker">Blocker: {blocker.title}{blocker.attempts?' · '+blocker.attempts:''}</span>}<span className="activity-meta">{date}{isLane(r.lane)?' · '+r.lane:''}</span></span>
     {total===null?<span className="meter loop-meter">{r.state==='final'?'Review':'Pass'} {r.step+1}</span>:<span className="meter" aria-label={`${instructed} of ${total} passes; ${status}`}><span className="meter-bars">{Array.from({length:total},(_,j)=><b key={j} className={j<instructed?'done':''}/>)}</span><span>{instructed}/{total}</span></span>}
     <ChevronRight className={open?'rotated':''}/>
    </button>
@@ -244,20 +250,20 @@ function ActivityLog(){
    </div>
   </div>
   {err&&<p className="error" role="status">{err}</p>}
-  <p className="activity-note">Fixed reviews fill the bar at each check-in. Persistent shows the current pass. Expand a run for timing.</p>
+  <p className="activity-note">The timeline shows ordinary passes. Blocker steps are separate and count agent reports, not verified evidence. Expand a run for timing.</p>
   {shown.length?<div className="records">{shown.map(r=><LogRow key={r.id} row={r} now={snapshot?.now??r.updated} offset={offset} pausedAt={pausedAt} latest={r.id===latest?.id}/>)}</div>:!err&&<div className="empty"><History/><strong>{!runs?'Loading activity…':filter==='all'?'No reviews yet':'No matching reviews'}</strong>{runs&&filter==='all'&&<span>Select RECURSE with @ in ChatGPT and send a task, then return here to see its progress.</span>}</div>}
  </section>
  </>
 }
 function CommandGuide(){
  const modes=[
-  {name:"Auto",shortcut:<></>,label:"",description:"No shortcut needed. RECURSE chooses how many passes to use."},
-  {name:"Medium",shortcut:<><code>med</code> or <code>medium</code></>,label:"2 passes.",description:"Answer the question, then give it a quick second look."},
-  {name:"High",shortcut:<><code>high</code></>,label:"3 passes.",description:"Dig into follow-up questions and check the first answer."},
-  {name:"Extra High",shortcut:<><code>xhigh</code>, <code>extra</code>, or <code>extra high</code></>,label:"4 passes.",description:"Compare more possibilities before settling on an answer."},
-  {name:"Pro",shortcut:<><code>pro</code></>,label:"5 passes.",description:"Investigate what’s still uncertain and check the evidence before answering."},
-  {name:"Ultra",shortcut:<><code>ultra</code></>,label:"7 passes.",description:"Test the claims the answer depends on and revise anything that doesn’t hold up."},
-  {name:"Persistent",shortcut:<><code>pers</code>, <code>per</code>, <code>persistent</code>, or <code>persistence</code></>,label:"No fixed pass count.",description:"Keep working and checking for gaps until the task is done or the run stops."},
+  {name:"Auto",shortcut:<></>,description:"No shortcut needed. RECURSE chooses how many passes to use."},
+  {name:"Medium",shortcut:<><code>med</code> or <code>medium</code></>,description:"Answer the question, then give it a quick second look."},
+  {name:"High",shortcut:<><code>high</code></>,description:"Dig into follow-up questions and check the first answer."},
+  {name:"Extra High",shortcut:<><code>xhigh</code>, <code>extra</code>, or <code>extra high</code></>,description:"Compare more possibilities before settling on an answer."},
+  {name:"Pro",shortcut:<><code>pro</code></>,description:"Investigate what’s still uncertain and check the evidence before answering."},
+  {name:"Ultra",shortcut:<><code>ultra</code></>,description:"Test the claims the answer depends on and revise anything that doesn’t hold up."},
+  {name:"Persistent",shortcut:<><code>pers</code>, <code>per</code>, <code>persistent</code>, or <code>persistence</code></>,description:"Keep working and checking for gaps until the task is done or the run stops."},
  ]
  return <details className="panel command-guide">
   <summary className="guide-toggle"><span><BookOpen aria-hidden="true"/>How to use RECURSE</span><ChevronDown className="guide-chevron" aria-hidden="true"/></summary>
@@ -274,11 +280,11 @@ function CommandGuide(){
    </ul>
    <p className="guide-example"><strong>Try it:</strong> <code style={{overflowWrap:"anywhere"}}>@RECURSE med Explain how a heat pump works.</code></p>
    <ol className="command-list" role="list">
-    {modes.map(({name,shortcut,label,description},i)=><li className="command-module" role="listitem" key={name} style={styleOf(i)}>
+    {modes.map(({name,shortcut,description},i)=><li className="command-module" role="listitem" key={name} style={styleOf(i)}>
      <span className="command-index" aria-hidden="true">{i+1}.</span>
      <span className="command-glyph"><Glyph i={i}/></span>
-     <div className="command-info"><strong>{name}</strong>{label&&<span>{shortcut}</span>}<span className="command-use">{description}</span></div>
-     {label&&<span className="pass-label">{label}</span>}
+     <div className="command-info"><strong>{name}</strong>{i>0&&<span>{shortcut}</span>}<span className="command-use">{description}</span>{i>0&&<span className="command-breadth">{breadth(profiles[i])}</span>}</div>
+     {i>0&&<span className="pass-label">{passesLabel(profiles[i])}</span>}
     </li>)}
     <li className="command-resume" role="listitem"><span className="command-index" aria-hidden="true">{modes.length+1}.</span><div><span>Need to pick up an interrupted run? Find its resume prompt in <strong>Recent activity</strong> and paste it into the original chat.</span></div></li>
    </ol>
@@ -351,7 +357,7 @@ export default function Home(){
   <div className="heading"><h1>Try a RECURSE prompt</h1><p>Choose a depth and copy the prompt. In ChatGPT, paste the prompt with RECURSE available. Use the @ picker if needed.</p></div>
   <div className="profiles" role="group" aria-label="Review depth">{profiles.map((p,i)=><button key={p} className={'profile '+(!resume&&picked===i?'selected':'')} style={styleOf(i)} aria-pressed={!resume&&picked===i} onClick={()=>chooseMode(i)}>
    <span className="pname">{p}</span><span className="radio">{!resume&&i===picked&&<Check/>}</span>
-   <Glyph i={i}/><span className="description">{labels[i]}</span></button>)}</div>
+   <Glyph i={i}/><span className="description mode-card-facts"><span>{passesLabel(p)}</span>{i>0&&<><span>{modeQuestions(p).base} questions / pass</span>{p===persistentProfile&&<span>+ {modeQuestions(p).followups} or more follow-ups</span>}</>}</span></button>)}</div>
   <div className="columns">
    <section className="panel bench">
     <div className="line"><h2><Clipboard/>Test prompt</h2><label className="chooser">
@@ -371,7 +377,8 @@ export default function Home(){
     <p className="note">{resume?'Resume restores the next assignment for this run in its original chat.':<>Preview only. The model chooses the workflow from your task. The copied prompt stays the same.</>}</p>
     {!resume&&<label className="lane-preview"><span>Example workflow</span><select aria-label="Workflow preview" value={previewLaneChoice} onChange={e=>{const value=e.target.value;if(value==='auto'||isLane(value))setPreviewLaneChoice(value)}}><option value="auto">Auto · {suggestedLane}</option>{lanes.map(l=><option key={l} value={l}>{l[0].toUpperCase()+l.slice(1)}</option>)}</select></label>}
     {!resume&&picked>0&&<p className="note"><strong>{breadth(profiles[picked])}.</strong> Explore every question, choose how deep to go and check predictions against evidence.</p>}
-    {resume?null:picked>0?<div className="steps">{(persistent?persistentStages(lane):reviewStages(lane,passCount(profiles[picked]),profiles[picked]==='Ultra')).map((stage,i)=>{const Icon=stageIcons[i];return <div key={i} className="step"><div className="node"><Icon/></div><div><strong>{stage.title}</strong><span>{stage.detail}</span></div></div>})}</div>:
+    {!resume&&persistent&&<p className="note">Blocker troubleshooting is separate: four distinct attempts, then a final investigation if still unresolved. The original pass stays open. Research each finding online and check it against local evidence.</p>}
+    {resume?null:picked>0?<div className="steps">{(persistent?persistentStages(lane):reviewStages(lane,passCount(profiles[picked]),profiles[picked]==='Ultra')).map((stage,i)=>{const Icon=stageIcons[i]??ScanSearch;return <div key={i} className="step"><div className="node"><Icon/></div><div><strong>{stage.title}</strong><span>{stage.detail}</span></div></div>})}</div>:
     <><div className="choices">{standardNames.map((n,i)=><button key={n} onClick={()=>chooseMode(i+1)} style={styleOf(i+1)}><span><i/>{n}</span><small>{autoNotes[i]}</small></button>)}</div><p className="note">Auto chooses a depth for this message only.</p></>}
    </section>
   </div>

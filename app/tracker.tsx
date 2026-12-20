@@ -1,7 +1,7 @@
 "use client"
 import {useEffect,useState} from "react"
 import {ChartNoAxesColumn,Check,Clock3,Send} from "lucide-react"
-import {activityProgress,formatActivityTime,runTimeline,trackerTime,type ActivityRun,type UsageStats} from "../lib/activity"
+import {activityProgress,blockerDisplay,blockerPausedPass,formatActivityTime,runTimeline,trackerTime,type ActivityRun,type UsageStats} from "../lib/activity"
 import {isLane,reviewStages} from "../lib/review-lanes"
 import "./tracker.css"
 
@@ -26,22 +26,25 @@ function Usage({stats}:{stats:UsageStats}){
 type Timing={run:ActivityRun;offset:number;pausedAt:number|null}
 function Timeline({run,offset,pausedAt,compact=false}:Timing&{compact?:boolean}){
  const {total,recorded,status}=activityProgress(run)
- const live=run.state==='pending'&&pausedAt===null
+ const timingLive=run.state==='pending'&&pausedAt===null
+ const blockerPaused=blockerPausedPass(run)
+ const live=timingLive&&!blockerPaused
  const [tick,setTick]=useState(Date.now)
  useEffect(()=>{
-  if(!live)return
+  if(!timingLive)return
   const timer=setInterval(()=>{if(!document.hidden)setTick(Date.now())},1000)
   return ()=>clearInterval(timer)
- },[live])
+ },[timingLive])
  const time=runTimeline(run,pausedAt??Math.max(tick+offset,run.updated))
  const {passes,elapsed}=time
  const startIndex='startIndex' in time?time.startIndex:0
  const lane=isLane(run.lane)?run.lane:'general'
- const stages=total?reviewStages(lane,total,total===7):[]
+ const stages=total?reviewStages(lane,total,run.profile==='Ultra'):[]
  const current=stages[recorded]
  const repeating=total===null
  const gap=run.closingPasses?.includes(recorded)
- const activeLabel=repeating?'Pass '+(recorded+1)+' · '+(run.recovering?status:gap?'Recheck the fix':'Working toward the goal')
+ const blocker=blockerDisplay(run)
+ const activeLabel=repeating?blockerPaused??('Pass '+(recorded+1)+' · '+(run.recovering?status:gap?'Recheck the fix':'Working toward the goal'))
    :'Pass '+(recorded+1)+' of '+total+' · '+current?.title
  const label=run.state==='pending'?activeLabel:status
  return <div className={'timeline'+(compact?' compact':'')+(pausedAt!==null?' paused':'')}>
@@ -51,18 +54,19 @@ function Timeline({run,offset,pausedAt,compact=false}:Timing&{compact?:boolean})
     <h1>{run.profile} <span>·</span> <span>{lane}</span></h1>
    </div>
    {elapsed!==null&&<div className="track-total">
-    <span><Clock3 aria-hidden="true"/>Tracked</span>
-    <strong>{clock(elapsed,live)}</strong>
+    <span><Clock3 aria-hidden="true"/>{blockerPaused?'Run elapsed':'Tracked'}</span>
+    <strong>{clock(elapsed,timingLive)}</strong>
    </div>}
   </div>}
   <div className="track-status" role="status">{live&&<i aria-hidden="true"/>}{label}{pausedAt!==null&&' · Refresh paused'}</div>
   {passes.length>0&&<ol className="pass-strip" aria-label="Pass timeline">
    {passes.map(({state,ms},i)=>{
-    const caption=state==='start'?'Start':state==='sent'?'Sent':ms!==null?clock(ms,state==='active',true):state==='expired'?'End':'—'
+    const pausedChip=!!blockerPaused&&state==='blocked'
+    const caption=pausedChip?'Paused':state==='start'?'Start':state==='sent'?'Sent':ms!==null?clock(ms,state==='active',true):state==='expired'?'End':'—'
     const number=startIndex+i+1
-    const name=repeating?(state==='sent'?'Closing review':run.closingPasses?.includes(number)?'Closing review reopened':number===1?'Start':'Work'):stages[i].title
-    const title=['Pass '+number,name,state,ms!==null?caption:null].filter(Boolean).join(' · ')
-    return <li key={number} className={'pass-'+state} aria-current={state==='active'?'step':undefined} title={title} aria-label={title}>
+    const name=repeating?(state==='sent'||(pausedChip&&run.blocker?.closing)?'Closing review':run.closingPasses?.includes(number)?'Closing review reopened':number===1?'Start':'Work'):stages[i].title
+    const title=['Pass '+number,name,pausedChip?'Paused for blocker':state,ms!==null?caption:null].filter(Boolean).join(' · ')
+    return <li key={number} className={'pass-'+state} aria-current={state==='active'||pausedChip?'step':undefined} title={title} aria-label={title}>
      <div className="pass-bar">
       {(state==='start'||state==='recorded')&&<Check aria-hidden="true"/>}
       {state==='sent'&&<Send aria-hidden="true"/>}
@@ -72,6 +76,12 @@ function Timeline({run,offset,pausedAt,compact=false}:Timing&{compact?:boolean})
     </li>
    })}
   </ol>}
+  {blocker&&<section className="blocker-panel" aria-label="Blocker troubleshooting" role="status">
+   <span className="blocker-kicker">Blocker troubleshooting</span>
+   <strong>{blocker.title}</strong>
+   {blocker.attempts&&<span className="blocker-count">{blocker.attempts}</span>}
+   <p>{blocker.detail}</p>
+  </section>}
   {!compact&&<p className="track-note">{repeating?<>{startIndex>0?'Latest seven passes. ':''}{run.state==='final'?'The closing check can send work back if it finds a gap.':'Persistent continues until the model requests a closing review.'}</>:run.state==='complete'?'Times between recorded check-ins.':total===2?'Medium sends its final prompt at the first check-in. No timed interval.':'Timing starts at the first check-in and stops when the final prompt is sent.'}</p>}
  </div>
 }

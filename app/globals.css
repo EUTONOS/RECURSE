@@ -362,3 +362,13 @@ body:has(dialog[open]){overflow:hidden}
  .profiles .profile{height:125px}
  .profiles .profile .glyph{width:60px}
 }
+
+/* Mode guidance and blocker status remain readable in compact cards. */
+.mode-card-facts{display:grid;gap:3px;line-height:1.25;max-width:100%;overflow-wrap:anywhere}
+.command-breadth{font-size:.875rem;font-weight:600;color:#45405f;line-height:1.4;overflow-wrap:anywhere}
+.activity-blocker{font-size:.875rem;font-weight:600;color:#67452c;line-height:1.35;overflow-wrap:anywhere}
+@media(max-width:660px){
+ .profiles .profile:not(:first-child){height:auto;min-height:108px}
+ .command-module .command-info strong{padding-right:0}
+ .command-module .pass-label{position:static;grid-column:3;grid-row:2;justify-self:start;margin-top:-2px;white-space:normal}
+}

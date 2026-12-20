@@ -33,6 +33,11 @@
 .pass-strip strong{display:block;font-weight:620;margin-top:9px;line-height:1.3;font-size:.935rem}
 .pass-start strong,.pass-waiting strong{font-weight:500;color:var(--muted)}
 .pass-active strong,.pass-sent strong{color:#5141ce;font-weight:700}
+.blocker-panel{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:12px 0;padding:10px 12px;border:1px solid #ebd7c6;border-radius:10px;background:#fff8f0;color:#603d25;line-height:1.4;font-size:.875rem;overflow-wrap:anywhere}
+.blocker-kicker{width:100%;font-size:.875rem;font-weight:650}
+.blocker-panel strong{font-weight:700}
+.blocker-count{font-variant-numeric:tabular-nums;color:#67452c}
+.blocker-panel p{margin:0;width:100%;color:#624c3e}
 .track-note{margin-top:14px}
 .timeline.compact{padding:0 0 9px;border-bottom:1px solid var(--line)}
 .compact .track-status{margin:14px 0 10px}

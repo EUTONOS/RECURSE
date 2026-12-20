@@ -1,3 +1,9 @@
+# RECURSE 2.5.2 source preview
+
+The mode picker and help show the same ranges as the server: Pro uses five passes with 5–10 questions per pass, Ultra seven with 6–15, and each Persistent pass uses 5–10 base questions plus at least two researched follow-ups. The private tracker and Recent activity display blocker reports separately from ordinary passes, including final investigation and held/cleared states. These are reports, not evidence the agent did the work. See the [release checklist and change map](RELEASE-CHECKLIST.md).
+
+This is an app and documentation update, not a new MCP contract or instruction template. It adds no migration and requires no client reinstall. Hosts still need to refresh an already-stale connector before the newer blocker actions are callable.
+
 # RECURSE 2.5.0 source preview
 
 A real Persistent blocker now preserves the interrupted pass through four distinct researched attempts and one final targeted investigation. Verified fixes return to that pass immediately; otherwise the lead gets the evidence and the run stays pending. The first successful review call carries applicable, typed compatibility notices, with a private dashboard fallback. See [release updates](RELEASE-UPDATES.md) for exactly what the GitHub check observes and what still requires a normal owner-controlled deployment. Pro/Persistent ask 5–10 base questions, Ultra 6–15. No client installation or instruction is changed by the checker.

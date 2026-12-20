@@ -1,4 +1,4 @@
-import {blockerPhase, blockerAssignment, nextBlocker, decisions, hasBlocker, isSideState, sideState, restoredState} from './blocker.ts'
+import {blockerPhase, blockerAssignment, nextBlocker, decisions, hasBlocker, isSideState, sideState, restoredState, dashboardBlocker} from './blocker.ts'
 import { annotateReview, auxiliaryNotices, released, type ReleaseNotices } from './update-notices.ts'
 import {publicationRoute} from './workspace-publish.ts'
 import { workspaceCall, workspaceRoute, workspaceTools } from './workspace.ts'
@@ -10,14 +10,14 @@ import { readBody, bodyErrorResponse, isJSON, sameOrigin, mcpOrigin, anonymousBo
 import { diagnostics, initialDiagnostics, note, release } from './diagnostics.ts'
 import { names, levels, passCount, persistentProfile, persistentAliases, isPersistentMode } from './review-profiles.ts';
 import type { UsageStats } from './activity.ts'
-import { lanes, isLane, laneFromKind, assignmentFor, firstPassGuide, rangeGuide, persistentNext, persistentRecovery, closingNext, persistentAssignment } from './review-lanes.ts'
+import { lanes, isLane, laneFromKind, assignmentFor, firstPassGuide, rangeGuide, persistentFollowupMinimum, persistentNext, persistentRecovery, closingNext, persistentAssignment } from './review-lanes.ts'
 
 type Input = Record<string,unknown>
 type Run = {
   id:string; owner:string; profile:string; kind:string; step:number; state:string; token:string;
   prev:string; fingerprint:string; signal:string; started:number; updated:number; checkpoints:string;
 }
-const guidance='Use when helpful in direct or delegated work; @RECURSE is optional. Honor depth; Ultra/Persistent opt-in. Pass 1 before start_review; '+rangeGuide+'. Persistent like PRO: at least 2 follow-up questions; research and investigate them; pursue unexpected discoveries. Investigate all. Pending: submit_review or final_review when Persistent complete. Do closing check. Resume same chat/task. Publish: workspace_preview, workspace_deploy_status, workspace_publish, status; return live URL.'
+const guidance='Use when helpful in direct or delegated work; @RECURSE is optional. Honor depth; Ultra/Persistent opt-in. Pass 1 before start_review; '+rangeGuide+'. Persistent like PRO: at least '+persistentFollowupMinimum+' follow-up questions; research and investigate them; pursue unexpected discoveries. Investigate all. Pending: submit_review or final_review when Persistent complete. Do closing check. Resume same chat/task. Publish: workspace_preview, workspace_deploy_status, workspace_publish, status; return live URL.'
 const version='2026-07-28'
 const ttl=24*60*60*1000
 const id=()=>crypto.randomUUID().replaceAll('-','')
@@ -310,18 +310,19 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now(), 
       const since=now-30*ttl
       if(url.searchParams.get('view')==='usage')return json(await usage(db,owner,since))
       const dashboard=url.searchParams.get('view')==='dashboard'
-      const fields='SELECT id,profile,kind,step,state,started,updated,checkpoints,signal FROM reviews WHERE owner=?'
+      const fields='SELECT id,profile,kind,step,state,started,updated,checkpoints,signal'+(dashboard?',fingerprint':'')+' FROM reviews WHERE owner=?'
       const order=' ORDER BY started DESC, rowid DESC LIMIT 10'
       // The most recent run stays on the tracker even if history has aged out.
       // Only a new start can displace it. This does not change retention.
       const history=dashboard?db.prepare(fields+order).bind(owner):db.prepare(fields+' AND updated>=?'+order).bind(owner,since)
       const {results}=await history.all<Run>()
       const rows=results.map(r=>{
-        const {signal,kind,...row}=r
+        const {signal,kind,fingerprint,...row}=r
         const phase=progressPhase(r,passCount(r.profile))
         const state=phase==='pending'&&now-r.updated>=ttl?'expired':phase
         const recovering=(r.state==='recovering'||isSideState(r.state))&&state==='pending'
-        return {...row,lane:laneFromKind(kind),diagnostics:diagnostics(signal),...recordedHistory(r),state,...(recovering?{recovering:true}:{})}
+        const blocker=dashboard&&r.profile===persistentProfile&&state!=='unknown'?dashboardBlocker(r.state,fingerprint):undefined
+        return {...row,lane:laneFromKind(kind),diagnostics:diagnostics(signal),...recordedHistory(r),state,...(recovering?{recovering:true}:{}),...(blocker?{blocker}:{})}
       })
       if(!dashboard)return json(rows)
       return json({now,runs:rows.filter(r=>r.updated>=since),pinned:rows[0]?.updated<since?rows[0]:null})

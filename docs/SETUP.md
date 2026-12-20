@@ -84,7 +84,7 @@ Select RECURSE again and send a task such as:
 per Review the small utility, fix confirmed defects, run regression tests and report the results when complete.
 ```
 
-Persistent checks in repeatedly until the model requests a closing review. Every work and closing pass investigates 5–10 questions plus at least two follow-up questions from findings, follows unexpected discoveries and checks coverage internally. The blocker assignment also asks for follow-up investigation. No extra tool payload is required. The closing assignment may identify further work and return the run to an active state. Reporting a blocker or pause produces a troubleshooting assignment rather than a completed run. The host and model still control tool availability and execution limits.
+Persistent checks in repeatedly until the model requests a closing review. Every work and closing pass investigates 5–10 base questions plus at least two additional researched follow-up questions from findings, follows unexpected discoveries and checks coverage internally. The blocker assignment also asks for follow-up investigation. No extra tool payload is required. The closing assignment may identify further work and return the run to an active state. Reporting a blocker or pause produces a troubleshooting assignment rather than a completed run. The host and model still control tool availability and execution limits.
 
 ## Troubleshooting
 
@@ -99,7 +99,7 @@ Persistent checks in repeatedly until the model requests a closing review. Every
 
 ## Update or uninstall
 
-For version 2.4.4, keep your existing database and plugin. No new migration is required when updating from 2.2.3. After updating, verify that the authenticated MCP connection still works (complete any connection prompt and run the quick test); check that Home still shows your earlier activity and that the plugin offers Ultra and Persistent in a fresh chat and that its start tool includes `start_key`.
+Keep your existing database and plugin. Version 2.5.2 adds no migration. Sites updating from before the 2.5.0 release checker need its existing additive migrations for notices and the public version receipt. After updating, verify that the authenticated MCP connection still works (complete any connection prompt and run the quick test); check that Home still shows your earlier activity and that the plugin offers Ultra and Persistent in a fresh chat and that its start tool includes `start_key`.
 
 To update, give a Site-capable agent the new source and ask it to apply it to **your existing Site**, preserving its Site ID, audience, database, history and plugin; review the changes and require tests before private publication. Do not import someone else's identity or runtime state.
 
@@ -115,4 +115,6 @@ After installing and connecting your own RECURSE plugin, select RECURSE in an In
 
 Report `blocked` on the original run. Research each new finding online using redacted queries and primary sources, then verify it with authorized local evidence. Keep the evidence with the worker and lead; send no case details to RECURSE. Only an explicit `still_blocked` on a fresh ticket counts a distinct attempted investigation. Four such reports trigger one final targeted investigation. If still held, hand the lead the proven cause (or the missing evidence), the smallest next action and when work can resume. The original assignment remains pending. A verified `unblocked` or `solved` returns to the interrupted pass immediately. `pause` without a real blocker keeps its previous behavior.
 
-[How the GitHub update checker and compatibility notices work](RELEASE-UPDATES.md).
+The private run tracker and Recent activity show the original pass separately from blocker reporting. The count starts at **0 of 4 attempts reported**. After four reports it shows **Final investigation**, then a held state if the lead or new evidence is needed. **Cleared** means the agent reported recovery; that label can disappear when the ordinary pass checks in. The tracker cannot verify the work behind a report. Owners can refresh a stale RECURSE connection when it lacks the newer actions. If the host requires a new chat to load the schema, test it in a new run; resume an existing run only in its original chat.
+
+[How the GitHub update checker and compatibility notices work](RELEASE-UPDATES.md) · [Release checklist and change map](RELEASE-CHECKLIST.md).

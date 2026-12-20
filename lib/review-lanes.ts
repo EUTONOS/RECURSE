@@ -1,3 +1,5 @@
+import {passCount,persistentProfile} from './review-profiles.ts'
+
 export const lanes = ['research','coding','debugging','review','planning','general'] as const
 export type Lane = typeof lanes[number]
 
@@ -17,7 +19,12 @@ export function questionRange(total:number):string {
   if(total===2||total===3||total===4)return '2–5'
   throw new Error('Invalid pass count.')
 }
-export const rangeGuide='med/high/xhigh '+questionRange(2)+', pro '+questionRange(5)+', ultra '+questionRange(7)
+export const persistentFollowupMinimum=2
+export function modeQuestions(profile:string){
+ const persistent=profile===persistentProfile
+ return {base:questionRange(passCount(persistent?'PRO':profile)),followups:persistent?persistentFollowupMinimum:0}
+}
+export const rangeGuide='med/high/xhigh '+modeQuestions('Medium').base+', pro '+modeQuestions('PRO').base+', ultra '+modeQuestions('Ultra').base
 type Stage={title:string;detail:string}
 const stage=(title:string,detail:string):Stage=>({title,detail})
 
@@ -31,7 +38,7 @@ const baseline:Record<Lane,Stage>={
 }
 
 // Included before start_review, which records pass 1 and returns pass 2.
-const persistentFollowups='Generate at least 2 follow-up questions from findings and research and investigate them. Pursue unexpected discoveries.'
+const persistentFollowups='Generate at least '+persistentFollowupMinimum+' follow-up questions from findings and research and investigate them. Pursue unexpected discoveries.'
 const challenge='Ask what could still be wrong despite passing checks. Design and run a new check that could expose it when authorized and feasible.'
 export const firstPassGuide='Choose mode and workflow. In pass 1 generate questions internally ('+rangeGuide+', Persistent like PRO, Auto by depth). Investigate every question and follow-up at chosen depth. Persistent: '+persistentFollowups+' Verify target and requirements. Gather evidence, inspect code/design without editing yet, reproduce, review, plan or draft. For each material finding, run a thought experiment. Vary an assumption and compare predictions to evidence. '+challenge+' Account for every question and gap.'
 
@@ -185,7 +192,7 @@ export function persistentStages(lane:Lane){
 // This is in-chat guidance, not a new submission field or server-side pass quota.
 function persistentInquiry(lane:Lane){
   return [
-    'Generate '+questionRange(5)+' distinct questions internally for this pass, based on the goal, prior findings and verification gaps. Investigate every question. Choose the depth of investigation per question.',
+    'Generate '+modeQuestions(persistentProfile).base+' distinct questions internally for this pass, based on the goal, prior findings and verification gaps. Investigate every question. Choose the depth of investigation per question.',
     persistentFollowups+' Trace relevant leads, contradictions, exceptions and alternative explanations; use what you discover to guide the next investigation.',
     'For each material finding, run a thought experiment: predict the outcome, change an assumption and compare. '+simulation[lane],
     'Separate predictions from observations. Test claims against actual evidence or tools when available. Revise conclusions when the evidence changes.',

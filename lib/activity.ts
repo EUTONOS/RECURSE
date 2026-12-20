@@ -1,7 +1,8 @@
+import type { DashboardBlocker } from './blocker.ts'
 import type { Diagnostics } from './diagnostics.ts'
 import { passCount, persistentProfile } from './review-profiles.ts'
 
-export type ActivityRun={lane?:import('./review-lanes.ts').Lane;id:string;profile:string;step:number;state:string;started:number;updated:number;checkpoints:number[];recovering?:boolean;closingPasses?:number[];diagnostics?:Diagnostics}
+export type ActivityRun={lane?:import('./review-lanes.ts').Lane;id:string;profile:string;step:number;state:string;started:number;updated:number;checkpoints:number[];recovering?:boolean;blocker?:DashboardBlocker;closingPasses?:number[];diagnostics?:Diagnostics}
 export const finished=(r:ActivityRun)=>r.state==='complete'||r.state==='final'
 export function activityProgress(r:ActivityRun){
  if(r.profile===persistentProfile){
@@ -16,8 +17,40 @@ export function activityProgress(r:ActivityRun){
  return {total,recorded,instructed,status}
 }
 
+const blockerLabels={
+ diagnose:'Identify what failed',compare:'Compare another explanation',verify:'Trace the failing layer',
+ alternative:'Check a safe alternative',final_check:'Final investigation',
+ lead_hold:'Held: cause reported',evidence_hold:'Held: evidence missing'
+} as const
+export function blockerDisplay(r:ActivityRun){
+ const b=r.profile===persistentProfile?r.blocker:undefined
+ if(!b)return null
+ if(b.phase==='cleared')return r.state==='expired'?null:{
+  kind:'cleared',title:'Cleared',detail:b.closing?'The agent reported recovery. The same closing review was restored.':'The agent reported recovery. The same pass was restored.'
+ }
+ if(!Object.hasOwn(blockerLabels,b.phase)||!Number.isInteger(b.reported)||!Number.isInteger(b.limit)||b.limit<1||b.reported<0||b.reported>b.limit)return null
+ const attempts=b.reported+' of '+b.limit+' attempts reported'
+ const kind=r.state==='expired'?'expired':b.phase
+ const title=r.state==='expired'?'Recovery window expired':blockerLabels[b.phase]
+ const detail=r.state==='expired'?'The original task is still unfinished.':
+  b.phase==='lead_hold'?'The agent reported a cause and is waiting for the lead.':
+  b.phase==='evidence_hold'?'The cause is still unconfirmed. The agent is waiting for new evidence.':
+  b.phase==='final_check'?'One final investigation before any unresolved handoff.':
+  'Step '+(b.reported+1)+' of '+b.limit+'. Research the finding and check it against local evidence.'
+ return {kind,title,attempts,detail}
+}
+
+export function blockerPausedPass(r:ActivityRun){
+ const b=blockerDisplay(r)
+ return r.state==='pending'&&b&&b.kind!=='cleared'
+  ? 'Pass '+(r.step+1)+' · '+(r.blocker?.closing?'Closing review paused':'Work paused')
+  : null
+}
+
 export function describeHandoff(r:ActivityRun) {
  const {total}=activityProgress(r)
+ const blocker=blockerDisplay(r)
+ if(blocker&&blocker.kind!=='cleared')return blocker.detail
  if(total===null&&r.state==='pending'&&r.recovering)return 'Waiting for the agent to verify the fix and check back in on pass '+(r.step+1)+'.'
  if(total===null&&r.state==='final')return 'Closing review sent for pass '+(r.step+1)+'. A gap can reopen this run. No reply is needed if the check passes.'
  if(r.state==='final')return 'Final prompt sent for pass '+total+'. No further check-in expected.'
@@ -63,7 +96,7 @@ function persistentTimeline(r:ActivityRun,now:number){
   if(!index)return {state:'start',ms:null}
   const from=stamps[index-1-offset]
   if(index<recorded)return {state:'recorded',ms:valid?interval(from,stamps[index-offset]):null}
-  if(r.state==='pending')return {state:'active',ms:valid?interval(from,now):null}
+  if(r.state==='pending')return blockerPausedPass(r)?{state:'blocked',ms:null}:{state:'active',ms:valid?interval(from,now):null}
   return {state:r.state==='final'?'sent':r.state==='expired'?'expired':'waiting',ms:null}
  })
  const end=r.state==='pending'?now:stamps.at(-1)
