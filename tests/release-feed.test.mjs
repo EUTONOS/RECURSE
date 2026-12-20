@@ -16,7 +16,7 @@ function storage(){const s=new DatabaseSync(':memory:');for(const p of ['0000_ab
  return {s,db:{prepare:q=>wrap(s.prepare(q))}}}
 test('two fixed, anonymous GETs pin public release JSON to exact GitHub ref; no messages/code imported',async()=>{const {f,calls}=source()
  assert.deepEqual(await publicReceipt(f),{head,plugin:3,instructions:2})
- assert.deepEqual(calls.map(c=>c[0]),['https://api.github.com/repos/EUTONOS/RECURSE/git/ref/heads/main','https://api.github.com/repos/EUTONOS/RECURSE/contents/docs/release-contract-baseline.json?ref='+head]);for(const [,i] of calls){assert.deepEqual(Object.keys(i.headers).sort(),['Accept','User-Agent','X-GitHub-Api-Version']);assert.equal(i.credentials,'omit');assert.equal(i.redirect,'error');assert.ok(i.signal)} })
+ assert.deepEqual(calls.map(c=>c[0]),['https://api.github.com/repos/EUTONOS/RECURSE/git/ref/heads/main','https://api.github.com/repos/EUTONOS/RECURSE/contents/docs/release-contract-baseline.json?ref='+head]);for(const [,i] of calls){assert.deepEqual(Object.keys(i.headers).sort(),['Accept','User-Agent','X-GitHub-Api-Version']);assert.equal(i.credentials,'omit');assert.equal(i.redirect,'manual');assert.ok(i.signal)} })
 test('ref identity, bounds, malformed metadata, and unavailable upstream fail closed on observation only',async()=>{
  for(const [t,m,o] of [[{...ref,ref:'refs/tags/main'},manifest], [{...ref,object:{type:'blob',sha:head}},manifest],[{...ref,object:{type:'commit',sha:'0'.repeat(40)}},manifest],
  [ref,{...manifest,note:'not a supported field'}],[ref,{...manifest,plugin:{version:-1,hash}}],[ref,{...manifest,instructions:{version:2,hash:'not-a-hash'}}],[ref,{...manifest,plugin:{version:7,hash,extra:true}}],[ref,manifest,{status:429}],[ref,manifest,{headers:{'content-length':'50000'}}]])await assert.rejects(()=>publicReceipt(source(t,m,o).f))
@@ -51,3 +51,5 @@ test('a version regression is visibly stale, does not replace last-good, and acc
  let r=await readFeed(db);assert.equal(r.status,'regressed');assert.equal(r.candidate.head,head);assert.equal(r.last_good,1000000)
  await refreshFeed(db,1000000+2*ttl,source({...ref,object:{type:'commit',sha:'d'.repeat(40)}},{plugin:{version:4,hash},instructions:{version:2,hash}}).f);r=await readFeed(db);assert.equal(r.status,'observed');assert.equal(r.candidate.plugin,4)
 })
+
+test('HTTP failure class is sanitized; no redirect is followed and the candidate is not replaced',async()=>{const {db}=storage(),f=source();await refreshFeed(db,1000000,f.f);let n=0;await refreshFeed(db,1000000+ttl,async()=>{n++;return new Response(null,{status:302,headers:{Location:'https://other.invalid/'}})});const r=await readFeed(db);assert.equal(n,1);assert.equal(r.failure,'ref_http_302');assert.equal(r.status,'unavailable');assert.equal(r.candidate.head,head);assert.doesNotMatch(JSON.stringify(r),/other\.invalid/);})

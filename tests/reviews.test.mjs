@@ -235,7 +235,7 @@ test('dashboard-only diagnostics count retries, bad tickets, conflicting actions
  const late=connect(db,'person1',70000000)
  assert.deepEqual(await late.submit({action:'resume',command:'resume',run_id:start.run_id}),step)
  const [row]=await (await late.log()).json()
- assert.equal(row.diagnostics.version,'2.5.0')
+ assert.equal(row.diagnostics.version,'2.5.1')
  assert.equal(row.diagnostics.automatic,false)
  for(const key of ['retry','missing','conflict','stale','resume'])assert.equal(row.diagnostics[key],1)
  assert.equal(row.diagnostics.last,'resume')
