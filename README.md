@@ -20,7 +20,7 @@ If your Dot can’t create the Site, use that second request in ChatGPT web or t
 
 **How you know it worked:** Your installer gives you your private dashboard link and a matching test run. It reports separately whether your Dot’s default was saved. See the [setup and troubleshooting guide](docs/SETUP.md).
 
-> **2.5.3 public source preview.** First-time setup on a fresh account is not yet verified. [Release checklist and change map](docs/RELEASE-CHECKLIST.md).
+> **2.5.4 public source preview.** First-time setup on a fresh account is not yet verified. [Release checklist and change map](docs/RELEASE-CHECKLIST.md).
 
 RECURSE asks ChatGPT to work in passes. The dashboard shows when it checks back in. Your dashboard, review history and workspaces stay in your private instance.
 

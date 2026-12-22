@@ -14,3 +14,7 @@ Use the [release checklist and change map](RELEASE-CHECKLIST.md) for future upda
 ### 2.5.3: Pass evidence
 
 New clients can leave a short, non-sensitive evidence note with each pass, or explicitly report no material change. The final note uses a supplemental receipt without advancing progress. Notes stay in the signed-in owner’s private dashboard, follow the existing activity retention, and do not go to GitHub. Old clients can still continue and resume without notes. No pass counts or saved instructions changed.
+
+### 2.5.4: Pass evidence tool discovery
+
+Strict clients now discover the optional note on the Persistent closing-review request (which records the just-completed working pass). The public template also exposes the optional note at its post-pass-1 registration. Private early registration still takes the first note with the first pass check-in. A cached tool list may need a refresh. No pass counts, storage, or instructions changed.

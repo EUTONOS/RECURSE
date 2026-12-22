@@ -39,6 +39,7 @@ export const tools=[
     inputSchema:{type:'object',additionalProperties:false,required:['mode','lane','start_key'],properties:{
       mode:{type:'string',enum:modes,description:'Honor the depth requested in the user or delegated brief. Read an intentional leading depth word, ignoring case: med/medium = med (2), high (3), xhigh/extra/extra high = xhigh (4), pro (5), ultra (7, widest exploration plus falsification and reconciliation); match extra high first. Leading per, pers, persistent or persistence = persistent (no fixed count). Match whole words only. Ultra and Persistent are explicit only. Otherwise (including explicit auto), choose auto_med for routine, auto_high for multi-step, auto_xhigh for difficult, auto_pro for complex high-uncertainty work. Treat the remaining text as the task; explicit auto preserves a task beginning with a depth word. Never override explicit depth.'},
       lane:{type:'string',enum:lanes,description:'Choose by primary outcome. Use coding for requested implementation, debugging for a malfunction, review for an audit, planning for a plan, research for evidence gathering, general for other tasks.'},
+      pass_evidence:evidenceField,
       start_key:{type:'string',minLength:32,maxLength:32,pattern:'^[a-fA-F0-9]{32}$',description:'Generate a new random 32-character hexadecimal key internally for each new run. Reuse the exact key only to recover an uncertain start; no user content.'}
     }},annotations:baseHints},
   {name:'submit_review',title:'Continue RECURSE',description:'After each check, ensure every question has a result or specific gap. Send run_id and ticket, with optional pass_evidence for the completed pass. After the final check only, use record_evidence with evidence_ticket as ticket and pass_evidence. This does not advance the run or add a review pass. For fixed depths follow the returned next step. In Persistent, continue unfinished work, including gaps found during closing review. In Persistent, report a real obstacle with blocked: stay in guided troubleshooting on this pass until its original outcome is verified; pause is not a substitute. Use final_review only when the entire Persistent goal is complete. For an explicit resume request send action resume, command resume and run_id.',
@@ -48,9 +49,10 @@ export const tools=[
       pass_evidence:evidenceField,
       command:field('Only on explicit recovery. Use resume.',24)
     }},annotations:baseHints},
-  {name:'final_review',title:'Check completion',description:'Persistent only. When the whole task or goal is complete, call this once with the current run_id and ticket. Wait for the closing review. Perform it before answering. If it uncovers work, continue with submit_review using the new ticket. Otherwise answer directly.',
+  {name:'final_review',title:'Check completion',description:'Persistent only. When the whole task or goal is complete, call this once with the current run_id and ticket. Include the just-completed working pass’s optional pass_evidence. Wait for the closing review. Perform it before answering. If it uncovers work, continue with submit_review using the new ticket. Otherwise answer directly.',
     inputSchema:{type:'object',additionalProperties:false,required:['run_id','ticket'],properties:{
-      run_id:field('Current Persistent run ID.',32,32),ticket:field('Current ticket from the latest RECURSE assignment.',32,32)
+      run_id:field('Current Persistent run ID.',32,32),ticket:field('Current ticket from the latest RECURSE assignment.',32,32),
+      pass_evidence:field('Optional evidence from the completed working pass, not the upcoming closing check. '+evidenceGuide,240,1)
     }},annotations:baseHints},
   ...researchTools, ...workspaceTools, ...labTools, ...studioTools
 ]

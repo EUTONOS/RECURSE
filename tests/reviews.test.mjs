@@ -101,7 +101,7 @@ test('discovery requests only command and sequencing metadata',async()=>{
  const {tools}=await connect(storage()).rpc('tools/list')
  const [start,submit]=tools
  assert.equal(start.name,'start_review')
- assert.deepEqual(Object.keys(start.inputSchema.properties),['mode','lane','start_key'])
+ assert.deepEqual(Object.keys(start.inputSchema.properties),['mode','lane','pass_evidence','start_key'])
  assert.deepEqual(start.inputSchema.required,['mode','lane','start_key'])
  assert.match(start.description,/direct or delegated work/)
  assert.match(start.description,/@RECURSE selection is optional/)
@@ -632,7 +632,7 @@ test('Persistent activation is explicit and uses two minimal calls across all fo
  const list=(await u.rpc('tools/list')).tools
  const final=list.find(t=>t.name==='final_review')
  assert.deepEqual(final.inputSchema.required,['run_id','ticket'])
- assert.deepEqual(Object.keys(final.inputSchema.properties),['run_id','ticket'])
+ assert.deepEqual(Object.keys(final.inputSchema.properties),['run_id','ticket','pass_evidence'])
  assert.equal(final.inputSchema.additionalProperties,false)
  assert.equal(afterSelection(6,'Fix it').prompt,'persistent Fix it')
  for(const mode of aliases){
@@ -1174,4 +1174,31 @@ test('Persistent records work and final evidence without storing blocker notes o
  assert.equal(runs[0].step,2)
  const again=await u.submit(pass(closing))
  assert.equal(again.passes_recorded,3)
+})
+
+test('strict discovered tool schemas admit every supported evidence route', async()=>{
+ const db=storage(),u=connect(db)
+ const {tools}=await u.rpc('tools/list')
+ const strict=(name,args)=>{
+   const {inputSchema:s}=tools.find(t=>t.name===name)
+   assert.equal(s.additionalProperties,false)
+   for(const key of Object.keys(args))assert.ok(Object.hasOwn(s.properties,key),name+': '+key)
+   for(const key of s.required)assert.ok(Object.hasOwn(args,key),name+': missing '+key)
+   if(args.action)assert.ok(s.properties.action.enum.includes(args.action))
+   if(args.pass_evidence){
+     assert.equal(s.properties.pass_evidence.maxLength,240)
+     assert.ok(!s.required.includes('pass_evidence'))
+   }
+   return u.invoke(name,args)
+ }
+ const key='7'.repeat(32)
+ const p=await strict('start_review',{mode:'persistent',lane:'research',start_key:key,pass_evidence:'First finding.'})
+ const q=await strict('submit_review',{...pass(p),pass_evidence:'Normal pass finding.'})
+ const f=await strict('final_review',{...pass(q),pass_evidence:'Pre-close finding.'})
+ const done=await strict('submit_review',{run_id:p.run_id,ticket:f.evidence_ticket,action:'record_evidence',pass_evidence:'none'})
+ const row=(await (await u.log('dashboard')).json()).runs[0]
+ assert.equal(row.step,f.passes_recorded)
+ assert.equal(done.passes_recorded,f.passes_recorded)
+ assert.equal(done.pass,f.next_pass)
+ assert.deepEqual(row.evidence,{1:'First finding.',2:'Normal pass finding.',3:'Pre-close finding.',4:'none'})
 })
