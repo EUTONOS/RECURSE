@@ -30,19 +30,22 @@ async function startId(owner:string,key:string){
 const baseHints={readOnlyHint:false, destructiveHint:false,openWorldHint:false,idempotentHint:false}
 const field=(description:string,maxLength=1000,minLength=1)=>({type:'string',description,minLength,maxLength})
 const modes=[...levels,...levels.map(level=>'auto_'+level),'ultra',...persistentAliases]
+const evidenceGuide="For a completed pass, give one short, non-sensitive evidence delta (new finding, correction, or material uncertainty resolved), or exactly 'none' if nothing substantive changed. Never include private details, credentials, raw excerpts, or reasoning."
+const evidenceField=field(evidenceGuide,240,1)
 const obstacleActions=['blocked','pause','paused']
 export const tools=[
   {name:'start_review',title:'Start RECURSE',
-    description:'Use once per review in direct or delegated work. @RECURSE selection is optional. '+firstPassGuide+' Send mode, lane and fresh random start_key. Retry uncertain starts identically. Follow assignments. Pending: submit_review, or final_review if Persistent complete. Resume via submit_review.',
+    description:'Use once per review in direct or delegated work. @RECURSE selection is optional. '+firstPassGuide+' Send mode, lane, random start_key, optional pass_evidence. Retry uncertain starts identically. Follow assignments. Continue or resume via submit_review; close Persistent via final_review.',
     inputSchema:{type:'object',additionalProperties:false,required:['mode','lane','start_key'],properties:{
       mode:{type:'string',enum:modes,description:'Honor the depth requested in the user or delegated brief. Read an intentional leading depth word, ignoring case: med/medium = med (2), high (3), xhigh/extra/extra high = xhigh (4), pro (5), ultra (7, widest exploration plus falsification and reconciliation); match extra high first. Leading per, pers, persistent or persistence = persistent (no fixed count). Match whole words only. Ultra and Persistent are explicit only. Otherwise (including explicit auto), choose auto_med for routine, auto_high for multi-step, auto_xhigh for difficult, auto_pro for complex high-uncertainty work. Treat the remaining text as the task; explicit auto preserves a task beginning with a depth word. Never override explicit depth.'},
       lane:{type:'string',enum:lanes,description:'Choose by primary outcome. Use coding for requested implementation, debugging for a malfunction, review for an audit, planning for a plan, research for evidence gathering, general for other tasks.'},
       start_key:{type:'string',minLength:32,maxLength:32,pattern:'^[a-fA-F0-9]{32}$',description:'Generate a new random 32-character hexadecimal key internally for each new run. Reuse the exact key only to recover an uncertain start; no user content.'}
     }},annotations:baseHints},
-  {name:'submit_review',title:'Continue RECURSE',description:'After each check, ensure every question has a result or specific gap. Send only run_id and ticket to continue pending work. For fixed depths follow the returned next step. In Persistent, continue unfinished work, including gaps found during closing review. In Persistent, report a real obstacle with blocked: stay in guided troubleshooting on this pass until its original outcome is verified; pause is not a substitute. Use final_review only when the entire Persistent goal is complete. For an explicit resume request send action resume, command resume and run_id.',
+  {name:'submit_review',title:'Continue RECURSE',description:'After each check, ensure every question has a result or specific gap. Send run_id and ticket, with optional pass_evidence for the completed pass. After the final check only, use record_evidence with evidence_ticket as ticket and pass_evidence. This does not advance the run or add a review pass. For fixed depths follow the returned next step. In Persistent, continue unfinished work, including gaps found during closing review. In Persistent, report a real obstacle with blocked: stay in guided troubleshooting on this pass until its original outcome is verified; pause is not a substitute. Use final_review only when the entire Persistent goal is complete. For an explicit resume request send action resume, command resume and run_id.',
     inputSchema:{type:'object',additionalProperties:false,required:['run_id'],properties:{
       run_id:field('Run ID from RECURSE.',32,32),ticket:field('Current ticket, omitted for resume.',32,32),
-      action:{type:'string',enum:['submit','resume',...obstacleActions,...decisions],description:'Defaults to submit. Resume reads progress. Persistent blocked starts guided troubleshooting. Bare submit, blocked, pause or resume never count an attempt. After each distinct online-researched check, still_blocked advances. After four, complete the final investigation: cause_found parks a proved dependency; still_blocked parks missing evidence. unblocked/solved attests verified recovery at any point; send the evidence to the lead yourself. pause/paused never clear an active blocker. Fixed depths retain existing blocked semantics.'},
+      action:{type:'string',enum:['submit','resume','record_evidence',...obstacleActions,...decisions],description:'Defaults to submit. Resume reads progress. Persistent blocked starts guided troubleshooting. Bare submit, blocked, pause or resume never count an attempt. After each distinct online-researched check, still_blocked advances. After four, complete the final investigation: cause_found parks a proved dependency; still_blocked parks missing evidence. unblocked/solved attests verified recovery at any point; send the evidence to the lead yourself. pause/paused never clear an active blocker. Fixed depths retain existing blocked semantics.'},
+      pass_evidence:evidenceField,
       command:field('Only on explicit recovery. Use resume.',24)
     }},annotations:baseHints},
   {name:'final_review',title:'Check completion',description:'Persistent only. When the whole task or goal is complete, call this once with the current run_id and ticket. Wait for the closing review. Perform it before answering. If it uncovers work, continue with submit_review using the new ticket. Otherwise answer directly.',
@@ -68,11 +71,24 @@ function recordedHistory(r:Run){
   try{data=JSON.parse(r.checkpoints)}catch{data=null}
   const values=Array.isArray(data)?data:data?.times
   const stamps:number[]=Array.isArray(values)?values.filter((value:unknown)=>typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=8640000000000000):[]
-  if(!persistent)return {checkpoints:stamps.slice(0,7)}
+  const evidence=Object.fromEntries(Object.entries(data?.evidence??{}).filter(([key,value])=>{
+    const n=Number(key)
+    return Number.isSafeInteger(n)&&String(n)===key&&n>Math.max(0,r.step-historySize)&&n<=r.step+1&&typeof value==='string'&&value.length>0&&value.length<=240
+  })) as Record<string,string>
+  if(!persistent)return {checkpoints:stamps.slice(0,7),evidence}
   const checkpoints=stamps.slice(-historySize)
   const closingPasses:number[]=Array.isArray(data?.closingPasses)?data.closingPasses.filter((n:number)=>Number.isSafeInteger(n)&&n>r.step-checkpoints.length&&n<=r.step).slice(-historySize):[]
-  return {checkpoints,closingPasses}
+  return {checkpoints,closingPasses,evidence}
 }
+function historyLog(persistent:boolean,checkpoints:number[],closingPasses:number[]|undefined,evidence:Record<string,string>,step:number){
+  const bounded=Object.fromEntries(Object.entries(evidence).filter(([key])=>Number(key)>step-historySize&&Number(key)<=step+1))
+  const base={times:checkpoints.slice(-historySize),...(persistent?{closingPasses:closingPasses?.filter(n=>n>step-historySize)}:{})}
+  return JSON.stringify(Object.keys(bounded).length?{...base,evidence:bounded}:persistent?base:checkpoints)
+}
+function finalEvidence(r:Run){
+  return recordedHistory(r).evidence[r.step+1]?{}:{evidence_ticket:r.token}
+}
+const finalEvidenceGuide=' After this check, if supported, use Continue RECURSE with action record_evidence, the evidence_ticket as ticket, and pass_evidence. '+evidenceGuide+' Then answer; this is only a note, not another pass.'
 function progressPhase(r:Pick<Run,'profile'|'step'|'state'>,total:number) {
   if(r.profile===persistentProfile&&isSideState(r.state)&&Number.isSafeInteger(r.step)&&r.step>=0)return 'pending'
   if(r.profile===persistentProfile){
@@ -114,11 +130,11 @@ function outcome(r:Run,now:number) {
     }
     const repair=recordedHistory(r).closingPasses?.includes(r.step)
     return {...receipt,mode:'persistent',ticket:r.token,next_pass:r.step+1,
-      assignment:persistentAssignment(lane,final,repair),next:final?closingNext:persistentNext}
+      assignment:persistentAssignment(lane,final,repair)+(final&&!recordedHistory(r).evidence[r.step+1]?finalEvidenceGuide:' '+evidenceGuide),...(final?finalEvidence(r):{}),next:final?closingNext:persistentNext}
   }
   const assignment=assignmentFor(lane,n,r.step+1,r.profile==='Ultra')
-  if(final)return {...receipt,status:'final',next_pass:n,assignment,next:'Answer the user directly after this check.'}
-  return {...receipt,ticket:r.token,next_pass:r.step+1,assignment,
+  if(final)return {...receipt,status:'final',next_pass:n,...finalEvidence(r),assignment:assignment+(recordedHistory(r).evidence[r.step+1]?'':finalEvidenceGuide),next:'Answer the user directly after this check.'}
+  return {...receipt,ticket:r.token,next_pass:r.step+1,assignment:assignment+' '+evidenceGuide,
     next:'After this check, call submit_review exactly once with run_id and ticket above. Wait for its response.'}
 }
 async function loadRun(db:D1Database,owner:string,run:string) {
@@ -130,8 +146,8 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
   if(name!=='start_review'&&name!=='submit_review'&&name!=='final_review')throw new ReviewError('Unknown RECURSE tool.')
   if(name==='start_review'){
     const persistent=typeof a.mode==='string'&&isPersistentMode(a.mode)
-    if(typeof a.mode!=='string'||(!persistent&&!modes.includes(a.mode))||!isLane(a.lane)||Object.keys(a).some(k=>k!=='mode'&&k!=='lane'&&k!=='start_key'))
-      throw new ReviewError('Send only mode, lane and start_key. Choose an auto_ level when no depth was requested. No run started.')
+    if(typeof a.mode!=='string'||(!persistent&&!modes.includes(a.mode))||!isLane(a.lane)||Object.keys(a).some(k=>k!=='mode'&&k!=='lane'&&k!=='start_key'&&k!=='pass_evidence'))
+      throw new ReviewError('Send mode, lane, start_key and optional pass_evidence. Choose an auto_ level when no depth was requested. No run started.')
     // Accept older cached tool schemas without a key. New clients always send one.
     if(a.start_key!==undefined&&(typeof a.start_key!=='string'||a.start_key.length!==32||!/^[a-f0-9]{32}$/i.test(a.start_key)))
       throw new ReviewError('Provide a random 32-character hexadecimal start_key. No run started.')
@@ -139,7 +155,8 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
     const auto=a.mode.startsWith('auto_')
     const idx=a.mode==='ultra'?4:levels.indexOf(a.mode.replace(/^auto_/,''))
     const key=typeof a.start_key==='string'?a.start_key:undefined
-    const r:Run={id:key?await startId(owner,key):id(),owner,profile:persistent?persistentProfile:names[idx],kind:'lane:'+lane,step:1,state:idx===0?'final':'pending',token:id(),prev:'',fingerprint:'',signal:initialDiagnostics(auto),started:now,updated:now,checkpoints:JSON.stringify([now])}
+    const firstEvidence=a.pass_evidence===undefined?undefined:read(a,'pass_evidence',1,240)
+    const r:Run={id:key?await startId(owner,key):id(),owner,profile:persistent?persistentProfile:names[idx],kind:'lane:'+lane,step:1,state:idx===0?'final':'pending',token:id(),prev:'',fingerprint:'',signal:initialDiagnostics(auto),started:now,updated:now,checkpoints:historyLog(persistent,[now],[],firstEvidence?{'1':firstEvidence}:{},1)}
     await db.batch([
       db.prepare('DELETE FROM reviews WHERE owner=? AND updated<? AND id<>?').bind(owner,now-30*ttl,r.id),
       db.prepare('INSERT INTO reviews (id,owner,profile,kind,step,state,token,prev,fingerprint,signal,started,updated,checkpoints) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(r.id,owner,r.profile,r.kind,1,r.state,r.token,'','',r.signal,now,now,r.checkpoints)
@@ -155,27 +172,52 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
   const run=read(a,'run_id',32,32).toLowerCase()
   if(!/^[a-f0-9]{32}$/.test(run))throw new ReviewError('Provide a valid 32-character hexadecimal run_id.')
   const closing=name==='final_review'
-  if(closing&&Object.keys(a).some(k=>k!=='run_id'&&k!=='ticket'))throw new ReviewError('Send only run_id and ticket to final_review.')
+  if(closing&&Object.keys(a).some(k=>k!=='run_id'&&k!=='ticket'&&k!=='pass_evidence'))throw new ReviewError('Send run_id, ticket and optional pass_evidence to final_review.')
   const action=a.action==='solved'?'unblocked':a.action===undefined?'submit':a.action
   if(action==='resume' && !(typeof a.command==='string' && /^resume$/i.test(a.command.trim())))throw new ReviewError('Use resume and the original run ID to resume a review.')
   const r=await loadRun(db,owner,run)
   const persistent=r.profile===persistentProfile
+  if(action==='record_evidence'){
+    if(closing||Object.keys(a).some(k=>!['run_id','ticket','action','pass_evidence'].includes(k)))
+      throw new ReviewError('Send run_id, evidence ticket and pass_evidence for the final note.')
+    const token=read(a,'ticket',32,32)
+    const value=read(a,'pass_evidence',1,240)
+    if(progressPhase(r,passCount(r.profile))!=='final'||r.token!==token||now-r.updated>=ttl)
+      throw new ReviewError('This review is not waiting for a final evidence note.')
+    const {checkpoints,closingPasses,evidence}=recordedHistory(r)
+    const key=r.step+1
+    if(evidence[key]&&evidence[key]!==value)throw new ReviewError('The final evidence note was already recorded.')
+    if(!evidence[key]){
+      evidence[key]=value
+      const log=historyLog(persistent,checkpoints,closingPasses,evidence,r.step)
+      const change=await db.prepare('UPDATE reviews SET checkpoints=? WHERE owner=? AND id=? AND token=? AND state=? AND checkpoints=?')
+        .bind(log,owner,r.id,token,r.state,r.checkpoints).run()
+      if(change.meta.changes!==1){
+        const latest=await loadRun(db,owner,r.id)
+        if(latest.token!==token||recordedHistory(latest).evidence[key]!==value)
+          throw new ReviewError('Review advanced elsewhere. The final note was not recorded.')
+      }
+    }
+    return {run_id:r.id,status:'evidence_recorded',pass:key,passes_recorded:r.step,passes_required:persistent?null:passCount(r.profile)}
+  }
+  if(a.pass_evidence!==undefined&&action!=='submit')throw new ReviewError('Add pass_evidence only to a completed pass.')
+  const submittedEvidence=a.pass_evidence===undefined?undefined:read(a,'pass_evidence',1,240)
   const recovery=persistent&&typeof action==='string'&&obstacleActions.includes(action)
   const decision=persistent&&(action==='unblocked'||action==='cause_found'||action==='still_blocked')
   const event=closing?'final':action==='paused'?'pause':String(action)
   if(closing&&!persistent)throw new ReviewError('final_review is only for Persistent. Follow the current assignment.')
   if(persistent&&action==='resume'&&Object.keys(a).some(k=>k!=='run_id'&&k!=='action'&&k!=='command'))
     throw new ReviewError('Resume with run_id, action and command only.')
-  if(persistent&&action!=='resume'&&((action!=='submit'&&!recovery&&!decision)||Object.keys(a).some(k=>k!=='run_id'&&k!=='ticket'&&k!=='action'))){
+  if(persistent&&action!=='resume'&&((action!=='submit'&&!recovery&&!decision)||Object.keys(a).some(k=>k!=='run_id'&&k!=='ticket'&&k!=='action'&&k!=='pass_evidence'))){
     await note(db,owner,run,'invalid',now)
-    throw new ReviewError('Persistent: follow the current assignment. Send run_id and ticket, plus a listed action if needed; never attach reasons or evidence. Use resume for the current step.')
+    throw new ReviewError('Persistent: follow the current assignment. Send run_id and ticket, plus a listed action if needed. Troubleshooting actions do not accept pass evidence. Use resume for the current step.')
   }
   if(action==='resume'){
     await note(db,owner,run,'resume',now)
     // The note can race with an advance; use a fresh owner-scoped row.
     const fresh=await loadRun(db,owner,run)
     const receipt=outcome(fresh,now)
-    if(!persistent&&receipt.status==='final')return {...receipt,next:'If interrupted before this final assignment, do it now; do not repeat completed work. Answer directly. No further call or ticket is needed.'}
+    if(!persistent&&receipt.status==='final')return {...receipt,next:'If interrupted before this final assignment, do it now; do not repeat completed work. An evidence note is optional and does not advance the run. Then answer directly.'}
     return receipt
   }
   if(action!=='submit'&&action!=='blocked'&&!recovery&&!decision){
@@ -226,13 +268,18 @@ async function call(db:D1Database,owner:string,name:string,a:Input,now:number){
   const state=target?(target==='unblocked'?restoredState(r.state,r.step):sideState(r.state)):persistent
     ? (recovery?'recovering':closing?'final':'pending')
     : action==='blocked'?'blocked':step===total-1?'final':step===total?'complete':'pending'
-  const {checkpoints,closingPasses}=recordedHistory(r)
+  const {checkpoints,closingPasses,evidence}=recordedHistory(r)
+  if(submittedEvidence!==undefined){
+    if(sideChange||recovery)throw new ReviewError('Add pass_evidence only to a completed pass.')
+    if(evidence[step]&&evidence[step]!==submittedEvidence)throw new ReviewError('Evidence for this pass was already recorded.')
+    evidence[step]=submittedEvidence
+  }
   if(!sideChange&&action==='submit')checkpoints.push(now)
   if(persistent&&!sideChange&&r.state==='final'&&!recovery)closingPasses?.push(step)
-  const log=persistent?{times:checkpoints.slice(-historySize),closingPasses:closingPasses?.filter(n=>n>step-historySize)}:checkpoints
-  const next={...r,step,state,token:id(),prev:r.token,fingerprint:target?'blocker/'+target+'/'+event:persistent?'event/'+event:'',updated:sideChange||recovery?r.updated:now,checkpoints:sideChange?r.checkpoints:JSON.stringify(log)}
-  const change=await db.prepare('UPDATE reviews SET step=?,state=?,token=?,prev=?,fingerprint=?,updated=?,checkpoints=? WHERE owner=? AND id=? AND token=? AND state=?')
-    .bind(step,state,next.token,next.prev,next.fingerprint,next.updated,next.checkpoints,owner,run,token,r.state).run()
+  const log=historyLog(persistent,checkpoints,closingPasses,evidence,step)
+  const next={...r,step,state,token:id(),prev:r.token,fingerprint:target?'blocker/'+target+'/'+event:persistent?'event/'+event:'',updated:sideChange||recovery?r.updated:now,checkpoints:sideChange?r.checkpoints:log}
+  const change=await db.prepare('UPDATE reviews SET step=?,state=?,token=?,prev=?,fingerprint=?,updated=?,checkpoints=? WHERE owner=? AND id=? AND token=? AND state=? AND checkpoints=?')
+    .bind(step,state,next.token,next.prev,next.fingerprint,next.updated,next.checkpoints,owner,run,token,r.state,r.checkpoints).run()
   if(change.meta.changes===1)return outcome(next,now)
   const latest=await loadRun(db,owner,run)
   if(latest.prev===token)return replay(latest)
@@ -318,11 +365,12 @@ export async function route(req:Request,db:D1Database|undefined,now=Date.now(), 
       const {results}=await history.all<Run>()
       const rows=results.map(r=>{
         const {signal,kind,fingerprint,...row}=r
+        const {evidence,...history}=recordedHistory(r)
         const phase=progressPhase(r,passCount(r.profile))
         const state=phase==='pending'&&now-r.updated>=ttl?'expired':phase
         const recovering=(r.state==='recovering'||isSideState(r.state))&&state==='pending'
         const blocker=dashboard&&r.profile===persistentProfile&&state!=='unknown'?dashboardBlocker(r.state,fingerprint):undefined
-        return {...row,lane:laneFromKind(kind),diagnostics:diagnostics(signal),...recordedHistory(r),state,...(recovering?{recovering:true}:{}),...(blocker?{blocker}:{})}
+        return {...row,lane:laneFromKind(kind),diagnostics:diagnostics(signal),...history,...(dashboard&&Object.keys(evidence).length?{evidence}:{}),state,...(recovering?{recovering:true}:{}),...(blocker?{blocker}:{})}
       })
       if(!dashboard)return json(rows)
       return json({now,runs:rows.filter(r=>r.updated>=since),pinned:rows[0]?.updated<since?rows[0]:null})

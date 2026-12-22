@@ -10,3 +10,7 @@ Deployment is separate: the GitHub Action verifies on main and, only on a protec
 Existing pre-update Persistent runs: the old server used the same recovery status for a user-requested pause and a real blocker. An already paused client can resume normally. To enter the new workflow for a known real blocker, explicitly send `blocked` once on the existing run; never start a replacement run just to refresh the tools. Once a guided blocker is active, rolling the original server back will suspend that run rather than advance it. Restore this or a compatible release to resume the exact held pass. Normal 24-hour recovery expiry remains; expiry never means the task was completed.
 
 Use the [release checklist and change map](RELEASE-CHECKLIST.md) for future updates. A dashboard-only release can change the app version without changing either client-facing version. The checker observes a published commit and its contract versions, not a fresh client install or an automatic private deployment.
+
+### 2.5.3: Pass evidence
+
+New clients can leave a short, non-sensitive evidence note with each pass, or explicitly report no material change. The final note uses a supplemental receipt without advancing progress. Notes stay in the signed-in owner’s private dashboard, follow the existing activity retention, and do not go to GitHub. Old clients can still continue and resume without notes. No pass counts or saved instructions changed.

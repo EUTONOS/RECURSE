@@ -82,6 +82,13 @@ function Timeline({run,offset,pausedAt,compact=false}:Timing&{compact?:boolean})
    {blocker.attempts&&<span className="blocker-count">{blocker.attempts}</span>}
    <p>{blocker.detail}</p>
   </section>}
+  {run.evidence&&Object.keys(run.evidence).length>0&&<details className="track-evidence">
+   <summary>Pass evidence</summary>
+   <ul>{Object.entries(run.evidence).sort(([a],[b])=>Number(a)-Number(b)).map(([pass,note])=>
+    <li key={pass}><strong>Pass {pass}:</strong> {note.toLowerCase()==='none'?'No material change reported.':note}</li>
+   )}</ul>
+  </details>}
+
   {!compact&&<p className="track-note">{repeating?<>{startIndex>0?'Latest seven passes. ':''}{run.state==='final'?'The closing check can send work back if it finds a gap.':'Persistent continues until the model requests a closing review.'}</>:run.state==='complete'?'Times between recorded check-ins.':total===2?'Medium sends its final prompt at the first check-in. No timed interval.':'Timing starts at the first check-in and stops when the final prompt is sent.'}</p>}
  </div>
 }

@@ -106,7 +106,7 @@ test('discovery requests only command and sequencing metadata',async()=>{
  assert.match(start.description,/direct or delegated work/)
  assert.match(start.description,/@RECURSE selection is optional/)
  assert.equal(submit.name,'submit_review')
- assert.deepEqual(Object.keys(submit.inputSchema.properties).sort(),['action','command','run_id','ticket'])
+ assert.deepEqual(Object.keys(submit.inputSchema.properties).sort(),['action','command','pass_evidence','run_id','ticket'])
 })
 
 test('Pro uses the same authenticated handshake for direct and delegated work, without a selector or provenance field',async()=>{
@@ -1078,10 +1078,10 @@ test('Closing gaps, stale tickets, typed schema, ownership, private proof and SQ
  assert.ok(!JSON.stringify(db.sql.prepare('SELECT * FROM reviews').all()).includes('sample-private-proof'))
  const spec=(await u.rpc('tools/list')).tools[1].inputSchema
  for(const a of ['still_blocked','unblocked','solved','cause_found'])assert.ok(spec.properties.action.enum.includes(a))
- assert.deepEqual(Object.keys(spec.properties).sort(),['action','command','run_id','ticket'])
+ assert.deepEqual(Object.keys(spec.properties).sort(),['action','command','pass_evidence','run_id','ticket'])
  assert.match(await u.error('submit_review',pass(c)),/Stale ticket/)
  assert.match(await u.error('final_review',pass(next)),/pending/)
- const op=await u.submit(withAction(next,'unblocked'));assert.deepEqual({...op,ticket:c.ticket},c)
+ const op=await u.submit(withAction(next,'unblocked'));assert.deepEqual({...op,ticket:c.ticket,evidence_ticket:c.evidence_ticket},c)
  assert.match(await u.error('final_review',pass(op)),/closed/)
  const repairs=await u.submit(pass(op));assert.match(repairs.assignment,/gap found in the closing review/)
  assert.match((await u.invoke('final_review',pass(repairs))).assignment,/closing/i)
@@ -1137,4 +1137,41 @@ test('New action codes do not change any fixed-depth run; blocked still uses its
   if(r.status==='final'){assert.equal(mode,'med');assert.equal(r.ticket,undefined);continue}
   const q=await u.submit(withAction(r,'blocked'));assert.equal(q.status,'blocked');assert.equal(q.blocker,undefined)
  }
+})
+
+test('evidence records a delta, explicit none, and an optional final note without advancing the pass', async()=>{
+ const db=storage(),u=connect(db),v=connect(db,'other'),anon=connect(db,'')
+ const first={pass_evidence:'Synthetic fixture confirmed a missing control.'}
+ const r=await u.invoke('start_review',{mode:'high',lane:'research',...first})
+ await u.error('submit_review',{...pass(r),pass_evidence:'x'.repeat(241)})
+ await u.error('submit_review',{...pass(r),action:'blocked',pass_evidence:'synthetic draft'})
+ const final=await u.submit({...pass(r),pass_evidence:'none'})
+ assert.deepEqual(await u.submit({...pass(r),pass_evidence:'none'}),final)
+ const fin={run_id:r.run_id,ticket:final.evidence_ticket,action:'record_evidence',pass_evidence:'Synthetic final check ruled out stale data.'}
+ assert.equal(final.passes_recorded,2);assert.equal(final.passes_required,3)
+ await anon.error('submit_review',fin)
+ await v.error('submit_review',fin)
+ await u.error('submit_review',{...fin,ticket:r.ticket})
+ const a=await u.submit(fin);assert.deepEqual(await u.submit(fin),a)
+ assert.equal(a.pass,3);assert.equal(a.passes_recorded,2);assert.equal(a.status,'evidence_recorded')
+ await u.error('submit_review',{...fin,pass_evidence:'A different content draft'})
+ const {runs}=await (await u.log('dashboard')).json()
+ assert.deepEqual(runs[0].evidence,{1:first.pass_evidence,2:'none',3:fin.pass_evidence})
+ assert.equal(runs[0].step,2);assert.equal(runs[0].checkpoints.length,2)
+ assert.equal(runs[0].evidence_ticket,undefined)
+ assert.equal((await (await u.log()).json())[0].evidence,undefined)
+ assert.deepEqual((await (await v.log('dashboard')).json()).runs,[])
+ const same=await u.submit({run_id:r.run_id,action:'resume',command:'resume'})
+ assert.equal(same.evidence_ticket,undefined);assert.equal(same.status,'final')
+})
+test('Persistent records work and final evidence without storing blocker notes or losing old-client state',async()=>{
+ const db=storage(),u=connect(db)
+ const next=await u.invoke('start_review',{mode:'persistent',lane:'debugging',pass_evidence:'Verified synthetic reproduction.'})
+ const closing=await u.invoke('final_review',{...pass(next),pass_evidence:'Initial fix confirmed in fixture.'})
+ await u.submit({run_id:next.run_id,ticket:closing.evidence_ticket,action:'record_evidence',pass_evidence:'none'})
+ const {runs}=await (await u.log('dashboard')).json()
+ assert.deepEqual(runs[0].evidence,{1:'Verified synthetic reproduction.',2:'Initial fix confirmed in fixture.',3:'none'})
+ assert.equal(runs[0].step,2)
+ const again=await u.submit(pass(closing))
+ assert.equal(again.passes_recorded,3)
 })

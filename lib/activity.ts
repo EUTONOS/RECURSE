@@ -2,7 +2,7 @@ import type { DashboardBlocker } from './blocker.ts'
 import type { Diagnostics } from './diagnostics.ts'
 import { passCount, persistentProfile } from './review-profiles.ts'
 
-export type ActivityRun={lane?:import('./review-lanes.ts').Lane;id:string;profile:string;step:number;state:string;started:number;updated:number;checkpoints:number[];recovering?:boolean;blocker?:DashboardBlocker;closingPasses?:number[];diagnostics?:Diagnostics}
+export type ActivityRun={lane?:import('./review-lanes.ts').Lane;id:string;profile:string;step:number;state:string;started:number;updated:number;checkpoints:number[];recovering?:boolean;blocker?:DashboardBlocker;closingPasses?:number[];evidence?:Record<string,string>;diagnostics?:Diagnostics}
 export const finished=(r:ActivityRun)=>r.state==='complete'||r.state==='final'
 export function activityProgress(r:ActivityRun){
  if(r.profile===persistentProfile){

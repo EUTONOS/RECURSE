@@ -84,3 +84,7 @@
  .usage-strip dt{font-size:.682rem}
 }
 @media(prefers-reduced-motion:reduce){.pass-active .pass-bar:before{display:none}}
+
+.track-evidence{margin-block:.6rem;font-size:.875rem;overflow-wrap:anywhere}
+.track-evidence summary{cursor:pointer;font-weight:600}
+.track-evidence li{margin-block:.25rem}
