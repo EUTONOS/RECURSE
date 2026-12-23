@@ -1,6 +1,6 @@
 // Only audited local release constants may enable a notice. No remote text or URL.
 export type ReleaseNotices = Readonly<{ plugin: number; instructions: number }>
-export const released: ReleaseNotices = Object.freeze({plugin:3,instructions:0})
+export const released: ReleaseNotices = Object.freeze({plugin:4,instructions:0})
 const messages = {
   plugin: 'A revised RECURSE plugin contract is available. If your installed connection is older, ask its owner to refresh it; continue the current review with its existing ticket.',
   instructions: 'A revised optional RECURSE instruction template is available in Set Up Dot. Show the owner the diff before changing any personal instructions. Continue the current review.'

@@ -109,6 +109,23 @@ test('discovery requests only command and sequencing metadata',async()=>{
  assert.deepEqual(Object.keys(submit.inputSchema.properties).sort(),['action','command','pass_evidence','run_id','ticket'])
 })
 
+test('shared first-pass search is discovered before registration in every lane, without adding a pass',async()=>{
+ const db=storage(),u=connect(db)
+ const {tools}=await u.rpc('tools/list')
+ const startTool=tools.find(t=>t.name==='start_review')
+ const expected='Before settling on an approach, search beyond your first lead for anything relevant that could change what you do or how you verify it. If the answer might be in a connected app or system, look for the right connector and check the relevant records you’re authorized to use. Follow promising leads until another check is unlikely to change the result. Reuse what’s already been checked, and proceed directly when the request is self-contained.'
+ assert.equal(firstPassSearchGuide,expected)
+ assert.equal(startTool.description.split(expected).length,2)
+ assert.deepEqual(startTool.inputSchema.properties.lane.enum,lanes)
+ assert.equal(db.sql.prepare('select count(*) n from reviews').get().n,0)
+ assert.ok(!tools.filter(t=>t.name!=='start_review').some(t=>t.description.includes(expected)))
+ for(const lane of lanes)for(const [mode,total] of [['auto_med',2],['high',3],['xhigh',4],['pro',5],['ultra',7],['persistent',null]]){
+  const {passes_recorded,passes_required,next_pass,assignment}=await u.invoke('start_review',{mode,lane})
+  assert.deepEqual([passes_recorded,passes_required,next_pass],[1,total,2])
+  assert.ok(!assignment.includes(expected))
+ }
+})
+
 test('Pro uses the same authenticated handshake for direct and delegated work, without a selector or provenance field',async()=>{
  const db=storage(),owner=connect(db),other=connect(db,'person2'),anon=connect(db,'')
  const [tool]=(await owner.rpc('tools/list')).tools
@@ -620,7 +637,7 @@ test('tracker persists when history ages out and resets on the next start, even 
 })
 
 import {activityProgress,runTimeline} from '../lib/activity.ts'
-import {reviewStages,lanes} from '../lib/review-lanes.ts'
+import {reviewStages,lanes,firstPassSearchGuide} from '../lib/review-lanes.ts'
 const aliases=['per','pers','persistent','persistence']
 const continuing='After this check, if the task or goal is not complete, call submit_review exactly once with run_id and ticket above. Wait for its response.'
 const closing='If the goal or task is complete, call final_review exactly once with run_id and ticket above. Wait for its response.'

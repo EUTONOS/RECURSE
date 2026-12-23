@@ -26,6 +26,8 @@ RECURSE asks ChatGPT to work in passes. The dashboard shows when it checks back 
 
 ## How to use RECURSE
 
+**First-pass search.** When more evidence could change the approach or verification, RECURSE asks the agent to search beyond its first lead, including relevant connected sources it is authorized to use. Straightforward, self-contained work can proceed directly; this adds no pass or required tool call.
+
 **Pass evidence.** In the private tracker, expand **Pass evidence** for brief, agent-reported findings, corrections, or uncertainty resolved. An explicit `none` means no material change; a missing note means nothing was supplied. These are not proofs or reasoning transcripts. Pass counts are unchanged. Refresh a cached plugin connection if the evidence option is missing.
 
 In a ChatGPT or Dot conversation, type `@` and select **RECURSE**. Then type your prompt and send it. To pick a mode, put its shortcut before your prompt.

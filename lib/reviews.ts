@@ -35,7 +35,7 @@ const evidenceField=field(evidenceGuide,240,1)
 const obstacleActions=['blocked','pause','paused']
 export const tools=[
   {name:'start_review',title:'Start RECURSE',
-    description:'Use once per review in direct or delegated work. @RECURSE selection is optional. '+firstPassGuide+' Send mode, lane, random start_key, optional pass_evidence. Retry uncertain starts identically. Follow assignments. Continue or resume via submit_review; close Persistent via final_review.',
+    description:'For direct or delegated work. @RECURSE selection is optional. '+firstPassGuide+' Then call once. Retry starts identically; follow assignments.',
     inputSchema:{type:'object',additionalProperties:false,required:['mode','lane','start_key'],properties:{
       mode:{type:'string',enum:modes,description:'Honor the depth requested in the user or delegated brief. Read an intentional leading depth word, ignoring case: med/medium = med (2), high (3), xhigh/extra/extra high = xhigh (4), pro (5), ultra (7, widest exploration plus falsification and reconciliation); match extra high first. Leading per, pers, persistent or persistence = persistent (no fixed count). Match whole words only. Ultra and Persistent are explicit only. Otherwise (including explicit auto), choose auto_med for routine, auto_high for multi-step, auto_xhigh for difficult, auto_pro for complex high-uncertainty work. Treat the remaining text as the task; explicit auto preserves a task beginning with a depth word. Never override explicit depth.'},
       lane:{type:'string',enum:lanes,description:'Choose by primary outcome. Use coding for requested implementation, debugging for a malfunction, review for an audit, planning for a plan, research for evidence gathering, general for other tasks.'},

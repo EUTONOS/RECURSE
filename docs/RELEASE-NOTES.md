@@ -1,3 +1,7 @@
+# Upcoming source update: first-pass search
+
+All workflows now ask agents to look beyond the first lead and discover the relevant connected source when it could change the result. This changes first-pass tool discovery guidance, not the review sequence, tool input schema, saved Dot instructions, or database. Plugin metadata version 4 flags the refreshed discovery text to clients with an older cached connection.
+
 # RECURSE 2.5.2 source preview
 
 The mode picker and help show the same ranges as the server: Pro uses five passes with 5–10 questions per pass, Ultra seven with 6–15, and each Persistent pass uses 5–10 base questions plus at least two researched follow-ups. The private tracker and Recent activity display blocker reports separately from ordinary passes, including final investigation and held/cleared states. These are reports, not evidence the agent did the work. See the [release checklist and change map](RELEASE-CHECKLIST.md).
