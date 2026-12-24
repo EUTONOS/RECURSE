@@ -40,7 +40,7 @@ const baseline:Record<Lane,Stage>={
 // Included before start_review, which records pass 1 and returns pass 2.
 const persistentFollowups='Generate at least '+persistentFollowupMinimum+' follow-up questions from findings and research and investigate them. Pursue unexpected discoveries.'
 const challenge='Ask what could still be wrong despite passing checks. Design and run a new check that could expose it when authorized and feasible.'
-export const firstPassSearchGuide='Before settling on an approach, search beyond your first lead for anything relevant that could change what you do or how you verify it. If the answer might be in a connected app or system, look for the right connector and check the relevant records you’re authorized to use. Follow promising leads until another check is unlikely to change the result. Reuse what’s already been checked, and proceed directly when the request is self-contained.'
+export const firstPassSearchGuide='Before committing, ask “What else could I discover that would improve my conclusion or solution?” Explore alternatives, research unfamiliar areas, challenge assumptions and follow promising leads. Check relevant authorized records through available connectors. For coding and troubleshooting, look beyond the first viable solution when further investigation could materially improve it. Reuse prior checks and proceed directly for self-contained tasks.'
 export const firstPassGuide='Pass 1 ('+rangeGuide+', Auto by depth): choose the lane and generate questions internally. Investigate every question and follow-up. Persistent like PRO: at least '+persistentFollowupMinimum+' follow-up questions; research and investigate them; pursue unexpected discoveries. Review evidence without editing yet. '+firstPassSearchGuide+' Per finding run a thought experiment; compare predictions to evidence. Design and run a new check if authorized and feasible. Note gaps.'
 
 const probes:Record<Lane,string>={
@@ -147,12 +147,12 @@ export function assignmentFor(lane:Lane,total:number,nextPass:number,ultra=false
     'Generate '+questionRange(total)+' distinct questions internally for this pass using the task and prior findings. Investigate every question, including follow-ups. Choose depth per question. Follow relevant tangents, exceptions and unexpected discoveries. Avoid filler and duplicate work.',
     current.detail,
     'Before deciding, run a thought experiment for each material finding. Predict the outcome, change an assumption and compare. '+simulation[lane],
-    'Separate predictions from observations. Check where predictions differ using evidence or tools. Revise the answer, design or next check accordingly. Respect user constraints, browsing preferences, privacy and permissions.',
+    'Separate predictions from observations. Check where predictions differ using evidence or tools. Work autonomously toward the requested outcome. Apply what you learn, adapt to new evidence and verify the result. Respect user constraints, browsing preferences, privacy and permissions.',
     verifyBeyond(lane),
     nextPass===2?'Cover any gaps from the initial pass.':'',
     ultra&&nextPass===5?'Retain the preliminary result for verification. Do not give the final answer yet.':'',
     'Account for every question with a supported result or a specific gap after attempting the check.',
-    final?'Investigate new material gaps now before answering. Reconcile with the original request. Report material gaps and decisive checks in the requested format.':''
+    final?'Review the result independently against the original request. What did you overlook? What could improve it? What would prove you wrong? Investigate and correct material gaps within scope. Report material gaps and decisive checks in the requested format.':''
   ].filter(Boolean).join(' ')
 }
 
@@ -209,7 +209,7 @@ export function persistentAssignment(lane:Lane,closing:boolean,repair=false){
     return [
       'Closing review. '+pro.title+'.',pro.detail,
       persistentInquiry(lane),
-      'Act as a skeptical reviewer. Challenge the claim that the entire original goal is complete. Revisit the weakest-covered requirement and try to disprove the most consequential findings or assumptions. Compare the actual deliverable with each requirement, including delivery and verification. Try a realistic failure case. Check the results of any corrections.',
+      'Act as an independent, skeptical reviewer. What did you overlook? What could improve the result? What would prove you wrong? Revisit the weakest-covered requirement and try to disprove the most consequential findings or assumptions. Compare the actual deliverable with each requirement, including delivery and verification. Try a realistic failure case. Check the results of any corrections.',
       persistentCompletion,
       'Never claim an unperformed check. If a gap remains, return to work using the same run.',scope
     ].join(' ')
@@ -218,7 +218,7 @@ export function persistentAssignment(lane:Lane,closing:boolean,repair=false){
     repair?'Resolve the gap found in the closing review and verify the correction.':'Recheck the original goal against the actual work so far. Choose the most important unfinished part and do it now.',
     advance[lane],
     persistentInquiry(lane),
-    'Build on prior results. If work stalls, investigate the cause, try an authorized fix or alternative and verify the result before checking in.',
+    'Work autonomously toward the requested outcome. Apply what you learn and adapt to new evidence. If work stalls, investigate the cause, try an authorized fix or alternative and verify the result before checking in.',
     persistentCompletion,scope
   ].join(' ')
 }

@@ -113,7 +113,7 @@ test('shared first-pass search is discovered before registration in every lane, 
  const db=storage(),u=connect(db)
  const {tools}=await u.rpc('tools/list')
  const startTool=tools.find(t=>t.name==='start_review')
- const expected='Before settling on an approach, search beyond your first lead for anything relevant that could change what you do or how you verify it. If the answer might be in a connected app or system, look for the right connector and check the relevant records you’re authorized to use. Follow promising leads until another check is unlikely to change the result. Reuse what’s already been checked, and proceed directly when the request is self-contained.'
+ const expected='Before committing, ask “What else could I discover that would improve my conclusion or solution?” Explore alternatives, research unfamiliar areas, challenge assumptions and follow promising leads. Check relevant authorized records through available connectors. For coding and troubleshooting, look beyond the first viable solution when further investigation could materially improve it. Reuse prior checks and proceed directly for self-contained tasks.'
  assert.equal(firstPassSearchGuide,expected)
  assert.equal(startTool.description.split(expected).length,2)
  assert.deepEqual(startTool.inputSchema.properties.lane.enum,lanes)
